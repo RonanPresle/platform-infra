@@ -44,6 +44,28 @@ describe('githubDeployRolesConfigSchema', () => {
     expect(parseRole(pullRequestRole).success).toBe(true)
   })
 
+  it('rejects a pull-request role with an environment', () => {
+    expect(parseRole({ ...pullRequestRole, environment: 'dev' }).success).toBe(false)
+  })
+
+  it('rejects a pull-request role with a ref', () => {
+    expect(parseRole({ ...pullRequestRole, ref: 'refs/heads/main' }).success).toBe(false)
+  })
+
+  it('rejects a role without trust', () => {
+    const { trust: _trust, ...withoutTrust } = role
+    expect(parseRole(withoutTrust).success).toBe(false)
+  })
+
+  it('rejects an unknown trust', () => {
+    expect(parseRole({ ...role, trust: 'push' }).success).toBe(false)
+  })
+
+  it('rejects a deploy role without ref', () => {
+    const { ref: _ref, ...withoutRef } = role
+    expect(parseRole(withoutRef).success).toBe(false)
+  })
+
   it('rejects an owner id that is not digits', () => {
     expect(parse({ ownerId: 'RonanPresle' }).success).toBe(false)
   })
