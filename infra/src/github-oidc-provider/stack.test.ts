@@ -1,0 +1,18 @@
+import { App } from 'aws-cdk-lib'
+import { Template } from 'aws-cdk-lib/assertions'
+import { describe, it } from 'vitest'
+import { GithubOidcProviderStack } from './stack.ts'
+
+function synth(): Template {
+  const config = { account: '111111111111', region: 'ca-central-1', env: 'dev' as const }
+  return Template.fromStack(new GithubOidcProviderStack(new App(), 'test', { config }))
+}
+
+describe('GithubOidcProviderStack', () => {
+  it('creates the github oidc provider for sts', () => {
+    synth().hasResourceProperties('AWS::IAM::OIDCProvider', {
+      Url: 'https://token.actions.githubusercontent.com',
+      ClientIdList: ['sts.amazonaws.com'],
+    })
+  })
+})
