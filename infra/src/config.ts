@@ -28,6 +28,10 @@ export function loadConfig<S extends z.ZodType<object>>(
     throw new Error(`Unknown environment "${env}": ${envFile} not found`)
   }
   const overrides = readJson5(envFile)
-  const data = schema.parse(deepMerge(shared, overrides))
-  return { ...data, env: env as Environment }
+  const result = schema.safeParse(deepMerge(shared, overrides))
+  if (!result.success) {
+    const issues = result.error.issues.map((issue) => `"${issue.path.join('.')}": ${issue.message}`)
+    throw new Error(`Invalid config field ${issues.join('; ')} for environment "${env}"`)
+  }
+  return { ...result.data, env: env as Environment }
 }

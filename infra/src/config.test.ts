@@ -39,4 +39,9 @@ describe('loadConfig', () => {
     const dir = configDir({ 'config.json5': base })
     expect(() => loadConfig('dev', dir, schema)).toThrow('Unknown environment "dev"')
   })
+
+  it('throws when a field is invalid', () => {
+    const dir = configDir({ 'config.json5': base, 'config.dev.json5': "{ account: '123' }" })
+    expect(() => loadConfig('dev', dir, schema)).toThrow('Invalid config field "account"')
+  })
 })
