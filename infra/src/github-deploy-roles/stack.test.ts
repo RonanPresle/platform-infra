@@ -115,4 +115,32 @@ describe('GithubDeployRolesStack', () => {
       }),
     })
   })
+
+  it('only allows pull-request roles to assume the cdk lookup role', () => {
+    synth([platformInfraDiff]).hasResourceProperties('AWS::IAM::Role', {
+      ManagedPolicyArns: Match.absent(),
+      Policies: [
+        {
+          PolicyName: 'AssumeCdkLookupRole',
+          PolicyDocument: Match.objectEquals({
+            Version: '2012-10-17',
+            Statement: [
+              {
+                Action: 'sts:AssumeRole',
+                Effect: 'Allow',
+                Resource:
+                  'arn:aws:iam::111111111111:role/cdk-hnb659fds-lookup-role-111111111111-ca-central-1',
+              },
+            ],
+          }),
+        },
+      ],
+    })
+  })
+
+  it('outputs the pull-request role arn', () => {
+    synth([platformInfraDiff]).hasOutput('devplatforminfragithubdiffArn', {
+      Value: { 'Fn::GetAtt': [Match.stringLikeRegexp('^devplatforminfragithubdiff'), 'Arn'] },
+    })
+  })
 })
