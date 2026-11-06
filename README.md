@@ -15,9 +15,16 @@ Each stack has its own config folder in `infra/config/<stack>/`:
 ## Prerequisites
 
 - Node (see `.nvmrc`) and pnpm.
-- An SSO profile with admin access to `<account-id>`: `aws sso login --profile <sso-profile>`.
+- An SSO profile with admin access to `<account-id>`, exported for every
+  command below:
+
+  ```sh
+  export AWS_PROFILE=<aws-profile>
+  aws sso login
+  ```
+
 - The account bootstrapped for CDK in `<region>`:
-  `pnpm --filter infra exec cdk bootstrap aws://<account-id>/<region> --profile <sso-profile>`.
+  `pnpm --filter infra exec cdk bootstrap aws://<account-id>/<region>`.
 
 ## First deploy (manual, SSO admin)
 
@@ -28,10 +35,10 @@ roles stack imports it by ARN.
 pnpm install
 pnpm test && pnpm lint && pnpm typecheck
 cd infra
-pnpm exec cdk diff -c env=dev dev-shared-github-oidc-provider --profile <sso-profile>
-pnpm exec cdk deploy -c env=dev dev-shared-github-oidc-provider --profile <sso-profile>
-pnpm exec cdk diff -c env=dev dev-shared-github-deploy-roles --profile <sso-profile>
-pnpm exec cdk deploy -c env=dev dev-shared-github-deploy-roles --profile <sso-profile>
+pnpm exec cdk diff -c env=dev dev-shared-github-oidc-provider
+pnpm exec cdk deploy -c env=dev dev-shared-github-oidc-provider
+pnpm exec cdk diff -c env=dev dev-shared-github-deploy-roles
+pnpm exec cdk deploy -c env=dev dev-shared-github-deploy-roles
 ```
 
 The role ARNs are printed as stack outputs. Use them as `role-to-assume` in
