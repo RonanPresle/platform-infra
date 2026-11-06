@@ -29,4 +29,9 @@ describe('loadConfig', () => {
     const dir = configDir({ 'config.json5': base })
     expect(() => loadConfig(undefined, dir, schema)).toThrow('-c env=<env>')
   })
+
+  it('throws when the env is not an allowed value', () => {
+    const dir = configDir({ 'config.json5': base, 'config.prod.json5': '{}' })
+    expect(() => loadConfig('prod', dir, schema)).toThrow('Invalid environment "prod"')
+  })
 })

@@ -19,6 +19,9 @@ export function loadConfig<S extends z.ZodType<object>>(
   if (!env) {
     throw new Error('Missing environment: pass it with -c env=<env>')
   }
+  if (!(ENVIRONMENTS as readonly string[]).includes(env)) {
+    throw new Error(`Invalid environment "${env}": expected one of ${ENVIRONMENTS.join(', ')}`)
+  }
   const shared = readJson5(join(configDir, 'config.json5'))
   const overrides = readJson5(join(configDir, `config.${env}.json5`))
   const data = schema.parse(deepMerge(shared, overrides))
