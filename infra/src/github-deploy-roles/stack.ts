@@ -1,4 +1,4 @@
-import { Stack, type StackProps } from 'aws-cdk-lib'
+import { CfnOutput, Stack, type StackProps } from 'aws-cdk-lib'
 import {
   OidcProviderNative,
   PolicyDocument,
@@ -31,7 +31,7 @@ export class GithubDeployRolesStack extends Stack {
       `arn:aws:iam::${account}:oidc-provider/${GITHUB_OIDC_HOST}`,
     )
     for (const role of roles) {
-      new Role(this, role.roleName, {
+      const deployRole = new Role(this, role.roleName, {
         roleName: role.roleName,
         assumedBy: new WebIdentityPrincipal(provider.oidcProviderArn, {
           StringEquals: {
@@ -50,6 +50,7 @@ export class GithubDeployRolesStack extends Stack {
           }),
         },
       })
+      new CfnOutput(this, `${role.roleName}-Arn`, { value: deployRole.roleArn })
     }
   }
 }

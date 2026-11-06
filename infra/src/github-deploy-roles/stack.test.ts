@@ -66,4 +66,10 @@ describe('GithubDeployRolesStack', () => {
       ],
     })
   })
+
+  it('outputs the role arn', () => {
+    synth().hasOutput('devhikersgithubdeployArn', {
+      Value: { 'Fn::GetAtt': [Match.stringLikeRegexp('^devhikersgithubdeploy'), 'Arn'] },
+    })
+  })
 })
