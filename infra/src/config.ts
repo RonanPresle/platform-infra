@@ -1,0 +1,23 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import JSON5 from 'json5'
+import type { z } from 'zod'
+import { deepMerge } from './deep-merge.ts'
+
+export const ENVIRONMENTS = ['dev'] as const
+export type Environment = (typeof ENVIRONMENTS)[number]
+
+function readJson5(path: string): Record<string, unknown> {
+  return JSON5.parse(readFileSync(path, 'utf8'))
+}
+
+export function loadConfig<S extends z.ZodType<object>>(
+  env: string | undefined,
+  configDir: string,
+  schema: S,
+): z.infer<S> & { env: Environment } {
+  const shared = readJson5(join(configDir, 'config.json5'))
+  const overrides = readJson5(join(configDir, `config.${env}.json5`))
+  const data = schema.parse(deepMerge(shared, overrides))
+  return { ...data, env: env as Environment }
+}
