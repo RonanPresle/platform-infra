@@ -4,6 +4,7 @@ import { loadConfig } from '../config.ts'
 import { githubDeployRolesConfigSchema } from './config.ts'
 
 const role = {
+  trust: 'deploy',
   owner: 'RonanPresle',
   ownerId: '4003829',
   repo: 'hikers',
@@ -21,7 +22,50 @@ function parse(override: Record<string, string>) {
   })
 }
 
+const pullRequestRole = {
+  trust: 'pull-request',
+  owner: 'RonanPresle',
+  ownerId: '4003829',
+  repo: 'platform-infra',
+  repoId: '1448450411',
+  roleName: 'dev-platform-infra-github-diff',
+}
+
+function parseRole(candidate: Record<string, string>) {
+  return githubDeployRolesConfigSchema.safeParse({
+    account: '111111111111',
+    region: 'ca-central-1',
+    roles: [candidate],
+  })
+}
+
 describe('githubDeployRolesConfigSchema', () => {
+  it('accepts a pull-request role', () => {
+    expect(parseRole(pullRequestRole).success).toBe(true)
+  })
+
+  it('rejects a pull-request role with an environment', () => {
+    expect(parseRole({ ...pullRequestRole, environment: 'dev' }).success).toBe(false)
+  })
+
+  it('rejects a pull-request role with a ref', () => {
+    expect(parseRole({ ...pullRequestRole, ref: 'refs/heads/main' }).success).toBe(false)
+  })
+
+  it('rejects a role without trust', () => {
+    const { trust: _trust, ...withoutTrust } = role
+    expect(parseRole(withoutTrust).success).toBe(false)
+  })
+
+  it('rejects an unknown trust', () => {
+    expect(parseRole({ ...role, trust: 'push' }).success).toBe(false)
+  })
+
+  it('rejects a deploy role without ref', () => {
+    const { ref: _ref, ...withoutRef } = role
+    expect(parseRole(withoutRef).success).toBe(false)
+  })
+
   it('rejects an owner id that is not digits', () => {
     expect(parse({ ownerId: 'RonanPresle' }).success).toBe(false)
   })
@@ -35,6 +79,6 @@ describe('github deploy roles config files', () => {
   it('loads the real dev config', () => {
     const dir = fileURLToPath(new URL('../../config/github-deploy-roles', import.meta.url))
     const config = loadConfig('dev', dir, githubDeployRolesConfigSchema)
-    expect(config).toEqual({ account: '288497659558', region: 'ca-central-1', roles: [role], env: 'dev' })
+    expect(config).toEqual({ account: '288497659558', region: 'ca-central-1', roles: [role, pullRequestRole], env: 'dev' })
   })
 })

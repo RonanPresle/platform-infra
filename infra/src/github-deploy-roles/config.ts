@@ -3,15 +3,27 @@ import { accountSchema } from '../github-oidc-provider/config.ts'
 
 const githubIdSchema = z.string().regex(/^\d+$/, 'expected a numeric GitHub id')
 
-const roleSchema = z.strictObject({
+const repoFields = {
   owner: z.string(),
   ownerId: githubIdSchema,
   repo: z.string(),
   repoId: githubIdSchema,
+  roleName: z.string(),
+}
+
+const deployRoleSchema = z.strictObject({
+  trust: z.literal('deploy'),
+  ...repoFields,
   environment: z.string(),
   ref: z.string(),
-  roleName: z.string(),
 })
+
+const pullRequestRoleSchema = z.strictObject({
+  trust: z.literal('pull-request'),
+  ...repoFields,
+})
+
+const roleSchema = z.discriminatedUnion('trust', [deployRoleSchema, pullRequestRoleSchema])
 
 export const githubDeployRolesConfigSchema = z.strictObject({
   account: accountSchema,

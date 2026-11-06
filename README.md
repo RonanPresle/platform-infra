@@ -7,7 +7,7 @@ Infrastructure shared by several projects, deployed with AWS CDK.
 | Stack | Content |
 |---|---|
 | `<env>-shared-github-oidc-provider` | GitHub OIDC provider (`https://token.actions.githubusercontent.com`, client id `sts.amazonaws.com`). Retained on stack deletion. Unique per account. |
-| `<env>-shared-github-deploy-roles` | One IAM role per configured repo, assumable by GitHub Actions through OIDC. Each role can only assume the CDK bootstrap roles (`cdk-hnb659fds-*`). |
+| `<env>-shared-github-deploy-roles` | One IAM role per configured entry, assumable by GitHub Actions through OIDC. `deploy` roles can only assume the CDK bootstrap roles (`cdk-hnb659fds-*`). `pull-request` roles can only assume the CDK lookup role (`cdk-hnb659fds-lookup-role-<account-id>-<region>`), enough for `cdk diff` but not `cdk deploy`. Dev includes `dev-platform-infra-github-diff`, used by this repo's CI to run `cdk diff` on pull requests. |
 
 Each stack has its own config folder in `infra/config/<stack>/`:
 `config.json5` holds shared defaults, deep-merged with `config.<env>.json5`.
@@ -52,6 +52,7 @@ the project's GitHub workflow.
 
    ```json5
    {
+     trust: 'deploy',
      owner: '<owner>',
      ownerId: '<owner-id>',
      repo: '<repo>',
@@ -67,6 +68,25 @@ the project's GitHub workflow.
    The repo must customize its OIDC subject claim to include `repo`,
    `context` and `ref`, with immutable ids.
 4. Run `cdk diff`, then `cdk deploy` of `<env>-shared-github-deploy-roles` as above.
+
+`trust` is either `'deploy'` (above) or `'pull-request'`. A `pull-request`
+role has no `environment` nor `ref`:
+
+```json5
+{
+  trust: 'pull-request',
+  owner: '<owner>',
+  ownerId: '<owner-id>',
+  repo: '<repo>',
+  repoId: '<repo-id>',
+  roleName: '<env>-<repo>-github-diff',
+}
+```
+
+Its trust policy only accepts the subject
+`repo:<owner>@<owner-id>/<repo>@<repo-id>:pull_request`. This format relies on
+the repo's OIDC subject customization (`use_immutable_subject: true`,
+`use_default: true`); for `platform-infra` it is already set.
 
 ## Add a prod role
 

@@ -5,6 +5,7 @@ import type { GithubDeployRole } from './config.ts'
 import { GithubDeployRolesStack } from './stack.ts'
 
 const hikers: GithubDeployRole = {
+  trust: 'deploy',
   owner: 'RonanPresle',
   ownerId: '4003829',
   repo: 'hikers',
@@ -12,6 +13,15 @@ const hikers: GithubDeployRole = {
   environment: 'dev',
   ref: 'refs/heads/main',
   roleName: 'dev-hikers-github-deploy',
+}
+
+const platformInfraDiff: GithubDeployRole = {
+  trust: 'pull-request',
+  owner: 'RonanPresle',
+  ownerId: '4003829',
+  repo: 'platform-infra',
+  repoId: '1448450411',
+  roleName: 'dev-platform-infra-github-diff',
 }
 
 function synth(roles: GithubDeployRole[] = [hikers]): Template {
@@ -78,5 +88,59 @@ describe('GithubDeployRolesStack', () => {
       'AWS::IAM::Role',
       2,
     )
+  })
+
+  it('trusts only pull requests of the configured repo through github oidc', () => {
+    synth([platformInfraDiff]).hasResourceProperties('AWS::IAM::Role', {
+      RoleName: 'dev-platform-infra-github-diff',
+      AssumeRolePolicyDocument: Match.objectEquals({
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Action: 'sts:AssumeRoleWithWebIdentity',
+            Effect: 'Allow',
+            Principal: {
+              Federated:
+                'arn:aws:iam::111111111111:oidc-provider/token.actions.githubusercontent.com',
+            },
+            Condition: {
+              StringEquals: {
+                'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+                'token.actions.githubusercontent.com:sub':
+                  'repo:RonanPresle@4003829/platform-infra@1448450411:pull_request',
+              },
+            },
+          },
+        ],
+      }),
+    })
+  })
+
+  it('only allows pull-request roles to assume the cdk lookup role', () => {
+    synth([platformInfraDiff]).hasResourceProperties('AWS::IAM::Role', {
+      ManagedPolicyArns: Match.absent(),
+      Policies: [
+        {
+          PolicyName: 'AssumeCdkLookupRole',
+          PolicyDocument: Match.objectEquals({
+            Version: '2012-10-17',
+            Statement: [
+              {
+                Action: 'sts:AssumeRole',
+                Effect: 'Allow',
+                Resource:
+                  'arn:aws:iam::111111111111:role/cdk-hnb659fds-lookup-role-111111111111-ca-central-1',
+              },
+            ],
+          }),
+        },
+      ],
+    })
+  })
+
+  it('outputs the pull-request role arn', () => {
+    synth([platformInfraDiff]).hasOutput('devplatforminfragithubdiffArn', {
+      Value: { 'Fn::GetAtt': [Match.stringLikeRegexp('^devplatforminfragithubdiff'), 'Arn'] },
+    })
   })
 })

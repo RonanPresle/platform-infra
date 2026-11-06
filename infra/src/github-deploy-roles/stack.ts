@@ -17,8 +17,29 @@ export interface GithubDeployRolesStackProps extends StackProps {
 }
 
 function subject(role: GithubDeployRole): string {
-  const { owner, ownerId, repo, repoId, environment, ref } = role
-  return `repo:${owner}@${ownerId}/${repo}@${repoId}:environment:${environment}:ref:${ref}`
+  const repoClaim = `repo:${role.owner}@${role.ownerId}/${role.repo}@${role.repoId}`
+  if (role.trust === 'pull-request') return `${repoClaim}:pull_request`
+  return `${repoClaim}:environment:${role.environment}:ref:${role.ref}`
+}
+
+function assumeRolePolicy(resource: string): PolicyDocument {
+  return new PolicyDocument({
+    statements: [new PolicyStatement({ actions: ['sts:AssumeRole'], resources: [resource] })],
+  })
+}
+
+function inlinePolicies(
+  role: GithubDeployRole,
+  account: string,
+  region: string,
+): Record<string, PolicyDocument> {
+  if (role.trust === 'pull-request') {
+    const lookupRole = `arn:aws:iam::${account}:role/cdk-hnb659fds-lookup-role-${account}-${region}`
+    return { AssumeCdkLookupRole: assumeRolePolicy(lookupRole) }
+  }
+  return {
+    AssumeCdkBootstrapRoles: assumeRolePolicy(`arn:aws:iam::${account}:role/cdk-hnb659fds-*`),
+  }
 }
 
 export class GithubDeployRolesStack extends Stack {
@@ -39,16 +60,7 @@ export class GithubDeployRolesStack extends Stack {
             [`${GITHUB_OIDC_HOST}:sub`]: subject(role),
           },
         }),
-        inlinePolicies: {
-          AssumeCdkBootstrapRoles: new PolicyDocument({
-            statements: [
-              new PolicyStatement({
-                actions: ['sts:AssumeRole'],
-                resources: [`arn:aws:iam::${account}:role/cdk-hnb659fds-*`],
-              }),
-            ],
-          }),
-        },
+        inlinePolicies: inlinePolicies(role, account, region),
       })
       new CfnOutput(this, `${role.roleName}-Arn`, { value: deployRole.roleArn })
     }
