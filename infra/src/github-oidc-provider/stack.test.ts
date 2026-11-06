@@ -1,5 +1,5 @@
 import { App } from 'aws-cdk-lib'
-import { Template } from 'aws-cdk-lib/assertions'
+import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, it } from 'vitest'
 import { GithubOidcProviderStack } from './stack.ts'
 
@@ -20,6 +20,12 @@ describe('GithubOidcProviderStack', () => {
     synth().hasResource('AWS::IAM::OIDCProvider', {
       DeletionPolicy: 'Retain',
       UpdateReplacePolicy: 'Retain',
+    })
+  })
+
+  it('outputs the provider arn', () => {
+    synth().hasOutput('GithubOidcProviderArn', {
+      Value: { Ref: Match.stringLikeRegexp('^GithubOidcProvider') },
     })
   })
 })

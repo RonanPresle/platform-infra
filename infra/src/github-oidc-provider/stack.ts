@@ -1,4 +1,4 @@
-import { RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib'
+import { CfnOutput, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib'
 import { OidcProviderNative } from 'aws-cdk-lib/aws-iam'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
@@ -17,5 +17,6 @@ export class GithubOidcProviderStack extends Stack {
       clientIds: ['sts.amazonaws.com'],
     })
     provider.applyRemovalPolicy(RemovalPolicy.RETAIN)
+    new CfnOutput(this, 'GithubOidcProviderArn', { value: provider.oidcProviderArn })
   }
 }
