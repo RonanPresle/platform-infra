@@ -72,4 +72,11 @@ describe('GithubDeployRolesStack', () => {
       Value: { 'Fn::GetAtt': [Match.stringLikeRegexp('^devhikersgithubdeploy'), 'Arn'] },
     })
   })
+
+  it('creates one role per config entry', () => {
+    synth([hikers, { ...hikers, roleName: 'dev-other-github-deploy' }]).resourceCountIs(
+      'AWS::IAM::Role',
+      2,
+    )
+  })
 })
