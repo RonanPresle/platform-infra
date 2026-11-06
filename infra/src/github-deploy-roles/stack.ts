@@ -1,5 +1,11 @@
 import { Stack, type StackProps } from 'aws-cdk-lib'
-import { OidcProviderNative, Role, WebIdentityPrincipal } from 'aws-cdk-lib/aws-iam'
+import {
+  OidcProviderNative,
+  PolicyDocument,
+  PolicyStatement,
+  Role,
+  WebIdentityPrincipal,
+} from 'aws-cdk-lib/aws-iam'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
 import type { GithubDeployRole, GithubDeployRolesConfig } from './config.ts'
@@ -33,6 +39,16 @@ export class GithubDeployRolesStack extends Stack {
             [`${GITHUB_OIDC_HOST}:sub`]: subject(role),
           },
         }),
+        inlinePolicies: {
+          AssumeCdkBootstrapRoles: new PolicyDocument({
+            statements: [
+              new PolicyStatement({
+                actions: ['sts:AssumeRole'],
+                resources: [`arn:aws:iam::${account}:role/cdk-hnb659fds-*`],
+              }),
+            ],
+          }),
+        },
       })
     }
   }

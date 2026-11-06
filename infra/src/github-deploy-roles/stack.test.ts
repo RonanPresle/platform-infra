@@ -45,4 +45,25 @@ describe('GithubDeployRolesStack', () => {
       }),
     })
   })
+
+  it('only allows assuming the cdk bootstrap roles', () => {
+    synth().hasResourceProperties('AWS::IAM::Role', {
+      ManagedPolicyArns: Match.absent(),
+      Policies: [
+        {
+          PolicyName: 'AssumeCdkBootstrapRoles',
+          PolicyDocument: Match.objectEquals({
+            Version: '2012-10-17',
+            Statement: [
+              {
+                Action: 'sts:AssumeRole',
+                Effect: 'Allow',
+                Resource: 'arn:aws:iam::111111111111:role/cdk-hnb659fds-*',
+              },
+            ],
+          }),
+        },
+      ],
+    })
+  })
 })
