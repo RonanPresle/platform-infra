@@ -33,5 +33,3 @@ export const githubDeployRolesConfigSchema = z.strictObject({
 
 export type GithubDeployRolesConfig = z.infer<typeof githubDeployRolesConfigSchema>
 export type GithubDeployRole = z.infer<typeof roleSchema>
-export type GithubDeployTrustRole = z.infer<typeof deployRoleSchema>
-export type GithubPullRequestTrustRole = z.infer<typeof pullRequestRoleSchema>
