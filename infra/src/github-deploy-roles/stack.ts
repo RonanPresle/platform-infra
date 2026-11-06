@@ -8,7 +8,7 @@ import {
 } from 'aws-cdk-lib/aws-iam'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
-import type { GithubDeployRolesConfig, GithubDeployTrustRole } from './config.ts'
+import type { GithubDeployRole, GithubDeployRolesConfig } from './config.ts'
 
 const GITHUB_OIDC_HOST = 'token.actions.githubusercontent.com'
 
@@ -16,9 +16,30 @@ export interface GithubDeployRolesStackProps extends StackProps {
   readonly config: GithubDeployRolesConfig & { env: Environment }
 }
 
-function subject(role: GithubDeployTrustRole): string {
-  const { owner, ownerId, repo, repoId, environment, ref } = role
-  return `repo:${owner}@${ownerId}/${repo}@${repoId}:environment:${environment}:ref:${ref}`
+function subject(role: GithubDeployRole): string {
+  const repoClaim = `repo:${role.owner}@${role.ownerId}/${role.repo}@${role.repoId}`
+  if (role.trust === 'pull-request') return `${repoClaim}:pull_request`
+  return `${repoClaim}:environment:${role.environment}:ref:${role.ref}`
+}
+
+function assumeRolePolicy(resource: string): PolicyDocument {
+  return new PolicyDocument({
+    statements: [new PolicyStatement({ actions: ['sts:AssumeRole'], resources: [resource] })],
+  })
+}
+
+function inlinePolicies(
+  role: GithubDeployRole,
+  account: string,
+  region: string,
+): Record<string, PolicyDocument> {
+  if (role.trust === 'pull-request') {
+    const lookupRole = `arn:aws:iam::${account}:role/cdk-hnb659fds-lookup-role-${account}-${region}`
+    return { AssumeCdkLookupRole: assumeRolePolicy(lookupRole) }
+  }
+  return {
+    AssumeCdkBootstrapRoles: assumeRolePolicy(`arn:aws:iam::${account}:role/cdk-hnb659fds-*`),
+  }
 }
 
 export class GithubDeployRolesStack extends Stack {
@@ -36,19 +57,10 @@ export class GithubDeployRolesStack extends Stack {
         assumedBy: new WebIdentityPrincipal(provider.oidcProviderArn, {
           StringEquals: {
             [`${GITHUB_OIDC_HOST}:aud`]: 'sts.amazonaws.com',
-            [`${GITHUB_OIDC_HOST}:sub`]: role.trust === 'deploy' ? subject(role) : '',
+            [`${GITHUB_OIDC_HOST}:sub`]: subject(role),
           },
         }),
-        inlinePolicies: {
-          AssumeCdkBootstrapRoles: new PolicyDocument({
-            statements: [
-              new PolicyStatement({
-                actions: ['sts:AssumeRole'],
-                resources: [`arn:aws:iam::${account}:role/cdk-hnb659fds-*`],
-              }),
-            ],
-          }),
-        },
+        inlinePolicies: inlinePolicies(role, account, region),
       })
       new CfnOutput(this, `${role.roleName}-Arn`, { value: deployRole.roleArn })
     }

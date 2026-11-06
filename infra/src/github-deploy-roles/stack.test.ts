@@ -15,6 +15,15 @@ const hikers: GithubDeployRole = {
   roleName: 'dev-hikers-github-deploy',
 }
 
+const platformInfraDiff: GithubDeployRole = {
+  trust: 'pull-request',
+  owner: 'RonanPresle',
+  ownerId: '4003829',
+  repo: 'platform-infra',
+  repoId: '1448450411',
+  roleName: 'dev-platform-infra-github-diff',
+}
+
 function synth(roles: GithubDeployRole[] = [hikers]): Template {
   const config = { account: '111111111111', region: 'ca-central-1', roles, env: 'dev' as const }
   return Template.fromStack(new GithubDeployRolesStack(new App(), 'test', { config }))
@@ -79,5 +88,31 @@ describe('GithubDeployRolesStack', () => {
       'AWS::IAM::Role',
       2,
     )
+  })
+
+  it('trusts only pull requests of the configured repo through github oidc', () => {
+    synth([platformInfraDiff]).hasResourceProperties('AWS::IAM::Role', {
+      RoleName: 'dev-platform-infra-github-diff',
+      AssumeRolePolicyDocument: Match.objectEquals({
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Action: 'sts:AssumeRoleWithWebIdentity',
+            Effect: 'Allow',
+            Principal: {
+              Federated:
+                'arn:aws:iam::111111111111:oidc-provider/token.actions.githubusercontent.com',
+            },
+            Condition: {
+              StringEquals: {
+                'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+                'token.actions.githubusercontent.com:sub':
+                  'repo:RonanPresle@4003829/platform-infra@1448450411:pull_request',
+              },
+            },
+          },
+        ],
+      }),
+    })
   })
 })
