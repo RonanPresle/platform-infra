@@ -2,6 +2,7 @@
 {
   roles: [
     {
+      trust: 'deploy',
       owner: 'RonanPresle',
       ownerId: '4003829',
       repo: 'hikers',

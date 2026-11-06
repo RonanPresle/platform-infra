@@ -8,7 +8,7 @@ import {
 } from 'aws-cdk-lib/aws-iam'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
-import type { GithubDeployRole, GithubDeployRolesConfig } from './config.ts'
+import type { GithubDeployRolesConfig, GithubDeployTrustRole } from './config.ts'
 
 const GITHUB_OIDC_HOST = 'token.actions.githubusercontent.com'
 
@@ -16,7 +16,7 @@ export interface GithubDeployRolesStackProps extends StackProps {
   readonly config: GithubDeployRolesConfig & { env: Environment }
 }
 
-function subject(role: GithubDeployRole): string {
+function subject(role: GithubDeployTrustRole): string {
   const { owner, ownerId, repo, repoId, environment, ref } = role
   return `repo:${owner}@${ownerId}/${repo}@${repoId}:environment:${environment}:ref:${ref}`
 }
@@ -36,7 +36,7 @@ export class GithubDeployRolesStack extends Stack {
         assumedBy: new WebIdentityPrincipal(provider.oidcProviderArn, {
           StringEquals: {
             [`${GITHUB_OIDC_HOST}:aud`]: 'sts.amazonaws.com',
-            [`${GITHUB_OIDC_HOST}:sub`]: subject(role),
+            [`${GITHUB_OIDC_HOST}:sub`]: role.trust === 'deploy' ? subject(role) : '',
           },
         }),
         inlinePolicies: {

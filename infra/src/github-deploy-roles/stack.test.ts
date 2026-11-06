@@ -5,6 +5,7 @@ import type { GithubDeployRole } from './config.ts'
 import { GithubDeployRolesStack } from './stack.ts'
 
 const hikers: GithubDeployRole = {
+  trust: 'deploy',
   owner: 'RonanPresle',
   ownerId: '4003829',
   repo: 'hikers',

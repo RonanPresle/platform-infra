@@ -4,6 +4,7 @@ import { loadConfig } from '../config.ts'
 import { githubDeployRolesConfigSchema } from './config.ts'
 
 const role = {
+  trust: 'deploy',
   owner: 'RonanPresle',
   ownerId: '4003829',
   repo: 'hikers',
@@ -21,7 +22,28 @@ function parse(override: Record<string, string>) {
   })
 }
 
+const pullRequestRole = {
+  trust: 'pull-request',
+  owner: 'RonanPresle',
+  ownerId: '4003829',
+  repo: 'platform-infra',
+  repoId: '1448450411',
+  roleName: 'dev-platform-infra-github-diff',
+}
+
+function parseRole(candidate: Record<string, string>) {
+  return githubDeployRolesConfigSchema.safeParse({
+    account: '111111111111',
+    region: 'ca-central-1',
+    roles: [candidate],
+  })
+}
+
 describe('githubDeployRolesConfigSchema', () => {
+  it('accepts a pull-request role', () => {
+    expect(parseRole(pullRequestRole).success).toBe(true)
+  })
+
   it('rejects an owner id that is not digits', () => {
     expect(parse({ ownerId: 'RonanPresle' }).success).toBe(false)
   })
