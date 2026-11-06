@@ -70,7 +70,7 @@ jobs:
         id: diff
         run: |
           set -o pipefail
-          pnpm --filter infra exec cdk diff --all --method=template -c env=dev 2>&1 | tee "$RUNNER_TEMP/diff.txt"
+          pnpm --filter infra exec cdk diff --method=template -c env=dev 2>&1 | tee "$RUNNER_TEMP/diff.txt"
 
       # Also runs when the diff fails, so the comment never shows a stale diff.
       - name: Post sticky comment
