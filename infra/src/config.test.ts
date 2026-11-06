@@ -24,4 +24,9 @@ describe('loadConfig', () => {
     })
     expect(loadConfig('dev', dir, schema).region).toBe('us-east-1')
   })
+
+  it('throws when the env is missing', () => {
+    const dir = configDir({ 'config.json5': base })
+    expect(() => loadConfig(undefined, dir, schema)).toThrow('-c env=<env>')
+  })
 })
