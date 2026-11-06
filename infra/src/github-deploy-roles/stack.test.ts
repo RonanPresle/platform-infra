@@ -1,0 +1,82 @@
+import { App } from 'aws-cdk-lib'
+import { Match, Template } from 'aws-cdk-lib/assertions'
+import { describe, it } from 'vitest'
+import type { GithubDeployRole } from './config.ts'
+import { GithubDeployRolesStack } from './stack.ts'
+
+const hikers: GithubDeployRole = {
+  owner: 'RonanPresle',
+  ownerId: '4003829',
+  repo: 'hikers',
+  repoId: '1418184511',
+  environment: 'dev',
+  ref: 'refs/heads/main',
+  roleName: 'dev-hikers-github-deploy',
+}
+
+function synth(roles: GithubDeployRole[] = [hikers]): Template {
+  const config = { account: '111111111111', region: 'ca-central-1', roles, env: 'dev' as const }
+  return Template.fromStack(new GithubDeployRolesStack(new App(), 'test', { config }))
+}
+
+describe('GithubDeployRolesStack', () => {
+  it('trusts only the configured repo, environment and ref through github oidc', () => {
+    synth().hasResourceProperties('AWS::IAM::Role', {
+      RoleName: 'dev-hikers-github-deploy',
+      AssumeRolePolicyDocument: Match.objectEquals({
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Action: 'sts:AssumeRoleWithWebIdentity',
+            Effect: 'Allow',
+            Principal: {
+              Federated:
+                'arn:aws:iam::111111111111:oidc-provider/token.actions.githubusercontent.com',
+            },
+            Condition: {
+              StringEquals: {
+                'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+                'token.actions.githubusercontent.com:sub':
+                  'repo:RonanPresle@4003829/hikers@1418184511:environment:dev:ref:refs/heads/main',
+              },
+            },
+          },
+        ],
+      }),
+    })
+  })
+
+  it('only allows assuming the cdk bootstrap roles', () => {
+    synth().hasResourceProperties('AWS::IAM::Role', {
+      ManagedPolicyArns: Match.absent(),
+      Policies: [
+        {
+          PolicyName: 'AssumeCdkBootstrapRoles',
+          PolicyDocument: Match.objectEquals({
+            Version: '2012-10-17',
+            Statement: [
+              {
+                Action: 'sts:AssumeRole',
+                Effect: 'Allow',
+                Resource: 'arn:aws:iam::111111111111:role/cdk-hnb659fds-*',
+              },
+            ],
+          }),
+        },
+      ],
+    })
+  })
+
+  it('outputs the role arn', () => {
+    synth().hasOutput('devhikersgithubdeployArn', {
+      Value: { 'Fn::GetAtt': [Match.stringLikeRegexp('^devhikersgithubdeploy'), 'Arn'] },
+    })
+  })
+
+  it('creates one role per config entry', () => {
+    synth([hikers, { ...hikers, roleName: 'dev-other-github-deploy' }]).resourceCountIs(
+      'AWS::IAM::Role',
+      2,
+    )
+  })
+})

@@ -1,0 +1,5 @@
+// Shared defaults for every environment, overridden by config.<env>.json5.
+{
+  account: '288497659558',
+  region: 'ca-central-1',
+}

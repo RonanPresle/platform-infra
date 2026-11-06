@@ -1,0 +1,14 @@
+// Overrides of config.json5 for the dev environment.
+{
+  roles: [
+    {
+      owner: 'RonanPresle',
+      ownerId: '4003829',
+      repo: 'hikers',
+      repoId: '1418184511',
+      environment: 'dev',
+      ref: 'refs/heads/main',
+      roleName: 'dev-hikers-github-deploy',
+    },
+  ],
+}
