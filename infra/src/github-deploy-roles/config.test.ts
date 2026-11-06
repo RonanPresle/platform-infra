@@ -1,4 +1,6 @@
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { loadConfig } from '../config.ts'
 import { githubDeployRolesConfigSchema } from './config.ts'
 
 const role = {
@@ -26,5 +28,13 @@ describe('githubDeployRolesConfigSchema', () => {
 
   it('rejects a repo id that is not digits', () => {
     expect(parse({ repoId: 'hikers' }).success).toBe(false)
+  })
+})
+
+describe('github deploy roles config files', () => {
+  it('loads the real dev config', () => {
+    const dir = fileURLToPath(new URL('../../config/github-deploy-roles', import.meta.url))
+    const config = loadConfig('dev', dir, githubDeployRolesConfigSchema)
+    expect(config).toEqual({ account: '288497659558', region: 'ca-central-1', roles: [role], env: 'dev' })
   })
 })
