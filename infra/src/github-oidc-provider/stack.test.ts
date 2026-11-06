@@ -15,4 +15,11 @@ describe('GithubOidcProviderStack', () => {
       ClientIdList: ['sts.amazonaws.com'],
     })
   })
+
+  it('retains the provider when the stack is deleted', () => {
+    synth().hasResource('AWS::IAM::OIDCProvider', {
+      DeletionPolicy: 'Retain',
+      UpdateReplacePolicy: 'Retain',
+    })
+  })
 })

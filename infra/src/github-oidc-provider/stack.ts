@@ -1,4 +1,4 @@
-import { Stack, type StackProps } from 'aws-cdk-lib'
+import { RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib'
 import { OidcProviderNative } from 'aws-cdk-lib/aws-iam'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
@@ -12,9 +12,10 @@ export class GithubOidcProviderStack extends Stack {
   constructor(scope: Construct, id: string, props: GithubOidcProviderStackProps) {
     const { account, region } = props.config
     super(scope, id, { ...props, env: { account, region } })
-    new OidcProviderNative(this, 'GithubOidcProvider', {
+    const provider = new OidcProviderNative(this, 'GithubOidcProvider', {
       url: 'https://token.actions.githubusercontent.com',
       clientIds: ['sts.amazonaws.com'],
     })
+    provider.applyRemovalPolicy(RemovalPolicy.RETAIN)
   }
 }
