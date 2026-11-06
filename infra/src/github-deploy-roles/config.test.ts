@@ -23,4 +23,8 @@ describe('githubDeployRolesConfigSchema', () => {
   it('rejects an owner id that is not digits', () => {
     expect(parse({ ownerId: 'RonanPresle' }).success).toBe(false)
   })
+
+  it('rejects a repo id that is not digits', () => {
+    expect(parse({ repoId: 'hikers' }).success).toBe(false)
+  })
 })

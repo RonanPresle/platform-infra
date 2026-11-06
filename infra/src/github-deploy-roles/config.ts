@@ -7,7 +7,7 @@ const roleSchema = z.strictObject({
   owner: z.string(),
   ownerId: githubIdSchema,
   repo: z.string(),
-  repoId: z.string(),
+  repoId: githubIdSchema,
   environment: z.string(),
   ref: z.string(),
   roleName: z.string(),
