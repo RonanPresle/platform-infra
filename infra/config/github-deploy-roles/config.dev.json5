@@ -11,5 +11,13 @@
       ref: 'refs/heads/main',
       roleName: 'dev-hikers-github-deploy',
     },
+    {
+      trust: 'pull-request',
+      owner: 'RonanPresle',
+      ownerId: '4003829',
+      repo: 'platform-infra',
+      repoId: '1448450411',
+      roleName: 'dev-platform-infra-github-diff',
+    },
   ],
 }
