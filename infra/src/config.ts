@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import JSON5 from 'json5'
 import type { z } from 'zod'
@@ -23,7 +23,11 @@ export function loadConfig<S extends z.ZodType<object>>(
     throw new Error(`Invalid environment "${env}": expected one of ${ENVIRONMENTS.join(', ')}`)
   }
   const shared = readJson5(join(configDir, 'config.json5'))
-  const overrides = readJson5(join(configDir, `config.${env}.json5`))
+  const envFile = join(configDir, `config.${env}.json5`)
+  if (!existsSync(envFile)) {
+    throw new Error(`Unknown environment "${env}": ${envFile} not found`)
+  }
+  const overrides = readJson5(envFile)
   const data = schema.parse(deepMerge(shared, overrides))
   return { ...data, env: env as Environment }
 }

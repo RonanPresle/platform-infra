@@ -34,4 +34,9 @@ describe('loadConfig', () => {
     const dir = configDir({ 'config.json5': base, 'config.prod.json5': '{}' })
     expect(() => loadConfig('prod', dir, schema)).toThrow('Invalid environment "prod"')
   })
+
+  it('throws when the env has no config file', () => {
+    const dir = configDir({ 'config.json5': base })
+    expect(() => loadConfig('dev', dir, schema)).toThrow('Unknown environment "dev"')
+  })
 })
