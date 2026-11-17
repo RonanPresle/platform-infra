@@ -88,6 +88,49 @@ Its trust policy only accepts the subject
 the repo's OIDC subject customization (`use_immutable_subject: true`,
 `use_default: true`); for `platform-infra` it is already set.
 
+## cdk diff on pull requests
+
+`.github/workflows/cdk-diff.yml` is a reusable workflow. It runs `cdk diff` and
+posts the result as one PR comment per env, updated on each push. A failing diff fails
+the job. Fork and Dependabot PRs are skipped. It assumes the role
+`arn:aws:iam::<aws-account-id>:role/<env>-<app>-github-diff`, so add a
+`pull-request` role for the repo first (see above).
+
+Call it from another repo, pinned by commit SHA:
+
+```yaml
+on:
+  pull_request:
+
+jobs:
+  diff:
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    uses: <owner>/platform-infra/.github/workflows/cdk-diff.yml@<sha>
+    with:
+      app: <app>
+```
+
+| Input | Default |
+|---|---|
+| `app` | required |
+| `env` | `dev` |
+| `aws-account-id` | `288497659558` |
+| `aws-region` | `ca-central-1` |
+| `working-directory` | `infra` (where `pnpm exec cdk` runs) |
+| `cdk-args` | empty, appended to `-c env=<env>` |
+| `title` | `cdk diff (<env>)` |
+
+Install: by default the workflow runs pnpm setup, Node from `.nvmrc` and
+`pnpm install --frozen-lockfile`. To replace it, add a composite action at
+`.github/actions/cdk-setup/action.yml` in the calling repo.
+
+Other repos can only call it if platform-infra allows it (manual, once):
+Settings → Actions → General → Access → "Accessible from repositories owned
+by the user".
+
 ## Add a prod role
 
 1. Add `'prod'` to `ENVIRONMENTS` in `infra/src/config.ts`.
