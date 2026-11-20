@@ -39,6 +39,6 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write
-    uses: ./.github/workflows/cdk-diff.yml
+    uses: RonanPresle/rpsi-common/.github/workflows/cdk-diff.yml@ci/5-move-cdk-diff
     with:
       app: platform-infra
