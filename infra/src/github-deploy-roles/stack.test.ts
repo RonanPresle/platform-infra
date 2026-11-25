@@ -90,7 +90,7 @@ describe('GithubDeployRolesStack', () => {
     )
   })
 
-  it('trusts only pull requests of the configured repo through github oidc', () => {
+  it('trusts only the common cdk diff workflow on pull requests and main of the configured repo', () => {
     synth([platformInfraDiff]).hasResourceProperties('AWS::IAM::Role', {
       RoleName: 'dev-platform-infra-github-diff',
       AssumeRolePolicyDocument: Match.objectEquals({
@@ -106,8 +106,12 @@ describe('GithubDeployRolesStack', () => {
             Condition: {
               StringEquals: {
                 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-                'token.actions.githubusercontent.com:sub':
-                  'repo:RonanPresle@4003829/platform-infra@1448450411:pull_request',
+              },
+              StringLike: {
+                'token.actions.githubusercontent.com:sub': [
+                  'repo:RonanPresle@4003829/platform-infra@1448450411:pull_request:ref:refs/pull/*/merge:job_workflow_ref:RonanPresle/rpsi-common/.github/workflows/cdk-diff.yml@refs/heads/main',
+                  'repo:RonanPresle@4003829/platform-infra@1448450411:ref:refs/heads/main:ref:refs/heads/main:job_workflow_ref:RonanPresle/rpsi-common/.github/workflows/cdk-diff.yml@refs/heads/main',
+                ],
               },
             },
           },
