@@ -11,6 +11,12 @@ import type { Environment } from '../config.ts'
 import type { GithubDeployRole, GithubDeployRolesConfig } from './config.ts'
 
 const GITHUB_OIDC_HOST = 'token.actions.githubusercontent.com'
+const COMMON_WORKFLOWS_PATH = 'RonanPresle/rpsi-common/.github/workflows'
+const COMMON_WORKFLOWS_REF = 'refs/heads/main'
+
+function commonWorkflowRef(workflow: string): string {
+  return `job_workflow_ref:${COMMON_WORKFLOWS_PATH}/${workflow}@${COMMON_WORKFLOWS_REF}`
+}
 
 export interface GithubDeployRolesStackProps extends StackProps {
   readonly config: GithubDeployRolesConfig & { env: Environment }
@@ -19,7 +25,7 @@ export interface GithubDeployRolesStackProps extends StackProps {
 function subject(role: GithubDeployRole): string {
   const repoClaim = `repo:${role.owner}@${role.ownerId}/${role.repo}@${role.repoId}`
   if (role.trust === 'diff') return `${repoClaim}:pull_request`
-  return `${repoClaim}:environment:${role.environment}:ref:${role.ref}`
+  return `${repoClaim}:environment:${role.environment}:ref:${role.ref}:${commonWorkflowRef('cd.yml')}`
 }
 
 function assumeRolePolicy(resource: string): PolicyDocument {

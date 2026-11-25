@@ -30,7 +30,7 @@ function synth(roles: GithubDeployRole[] = [hikers]): Template {
 }
 
 describe('GithubDeployRolesStack', () => {
-  it('trusts only the configured repo, environment and ref through github oidc', () => {
+  it('trusts only the common cd workflow for the configured repo, environment and ref', () => {
     synth().hasResourceProperties('AWS::IAM::Role', {
       RoleName: 'dev-hikers-github-deploy',
       AssumeRolePolicyDocument: Match.objectEquals({
@@ -47,7 +47,7 @@ describe('GithubDeployRolesStack', () => {
               StringEquals: {
                 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
                 'token.actions.githubusercontent.com:sub':
-                  'repo:RonanPresle@4003829/hikers@1418184511:environment:dev:ref:refs/heads/main',
+                  'repo:RonanPresle@4003829/hikers@1418184511:environment:dev:ref:refs/heads/main:job_workflow_ref:RonanPresle/rpsi-common/.github/workflows/cd.yml@refs/heads/main',
               },
             },
           },
