@@ -16,7 +16,7 @@ const hikers: GithubDeployRole = {
 }
 
 const platformInfraDiff: GithubDeployRole = {
-  trust: 'pull-request',
+  trust: 'diff',
   owner: 'RonanPresle',
   ownerId: '4003829',
   repo: 'platform-infra',
@@ -116,7 +116,7 @@ describe('GithubDeployRolesStack', () => {
     })
   })
 
-  it('only allows pull-request roles to assume the cdk lookup role', () => {
+  it('only allows diff roles to assume the cdk lookup role', () => {
     synth([platformInfraDiff]).hasResourceProperties('AWS::IAM::Role', {
       ManagedPolicyArns: Match.absent(),
       Policies: [
@@ -138,7 +138,7 @@ describe('GithubDeployRolesStack', () => {
     })
   })
 
-  it('outputs the pull-request role arn', () => {
+  it('outputs the diff role arn', () => {
     synth([platformInfraDiff]).hasOutput('devplatforminfragithubdiffArn', {
       Value: { 'Fn::GetAtt': [Match.stringLikeRegexp('^devplatforminfragithubdiff'), 'Arn'] },
     })

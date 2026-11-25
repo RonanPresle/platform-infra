@@ -18,7 +18,7 @@ export interface GithubDeployRolesStackProps extends StackProps {
 
 function subject(role: GithubDeployRole): string {
   const repoClaim = `repo:${role.owner}@${role.ownerId}/${role.repo}@${role.repoId}`
-  if (role.trust === 'pull-request') return `${repoClaim}:pull_request`
+  if (role.trust === 'diff') return `${repoClaim}:pull_request`
   return `${repoClaim}:environment:${role.environment}:ref:${role.ref}`
 }
 
@@ -33,7 +33,7 @@ function inlinePolicies(
   account: string,
   region: string,
 ): Record<string, PolicyDocument> {
-  if (role.trust === 'pull-request') {
+  if (role.trust === 'diff') {
     const lookupRole = `arn:aws:iam::${account}:role/cdk-hnb659fds-lookup-role-${account}-${region}`
     return { AssumeCdkLookupRole: assumeRolePolicy(lookupRole) }
   }
