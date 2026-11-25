@@ -7,7 +7,7 @@ Infrastructure shared by several projects, deployed with AWS CDK.
 | Stack | Content |
 |---|---|
 | `<env>-shared-github-oidc-provider` | GitHub OIDC provider (`https://token.actions.githubusercontent.com`, client id `sts.amazonaws.com`). Retained on stack deletion. Unique per account. |
-| `<env>-shared-github-deploy-roles` | One IAM role per configured entry, assumable by GitHub Actions through OIDC. `deploy` roles can only assume the CDK bootstrap roles (`cdk-hnb659fds-*`). `pull-request` roles can only assume the CDK lookup role (`cdk-hnb659fds-lookup-role-<account-id>-<region>`), enough for `cdk diff` but not `cdk deploy`. Dev includes `dev-platform-infra-github-diff`, used by this repo's CI to run `cdk diff` on pull requests. |
+| `<env>-shared-github-deploy-roles` | One IAM role per configured entry, assumable by GitHub Actions through OIDC, only from the `rpsi-common` workflows (see [Trust model](#trust-model)). `deploy` roles can only assume the CDK bootstrap roles (`cdk-hnb659fds-*`). `diff` roles can only assume the CDK lookup role (`cdk-hnb659fds-lookup-role-<account-id>-<region>`), enough for `cdk diff` but not `cdk deploy`. Dev includes `dev-platform-infra-github-diff` and `dev-hikers-github-diff`. |
 
 Each stack has its own config folder in `infra/config/<stack>/`:
 `config.json5` holds shared defaults, deep-merged with `config.<env>.json5`.
@@ -63,18 +63,15 @@ the project's GitHub workflow.
    }
    ```
 
-3. The trust policy only accepts the immutable subject
-   `repo:<owner>@<owner-id>/<repo>@<repo-id>:environment:<github-environment>:ref:<ref>`.
-   The repo must customize its OIDC subject claim to include `repo`,
-   `context` and `ref`, with immutable ids.
+3. Set the repo's OIDC subject template (see [Trust model](#trust-model)).
 4. Run `cdk diff`, then `cdk deploy` of `<env>-shared-github-deploy-roles` as above.
 
-`trust` is either `'deploy'` (above) or `'pull-request'`. A `pull-request`
-role has no `environment` nor `ref`:
+`trust` is either `'deploy'` (above) or `'diff'`. A `diff` role has no
+`environment` nor `ref`:
 
 ```json5
 {
-  trust: 'pull-request',
+  trust: 'diff',
   owner: '<owner>',
   ownerId: '<owner-id>',
   repo: '<repo>',
@@ -83,10 +80,40 @@ role has no `environment` nor `ref`:
 }
 ```
 
-Its trust policy only accepts the subject
-`repo:<owner>@<owner-id>/<repo>@<repo-id>:pull_request`. This format relies on
-the repo's OIDC subject customization (`use_immutable_subject: true`,
-`use_default: true`); for `platform-infra` it is already set.
+## Trust model
+
+Roles only trust jobs that run in the `rpsi-common` reusable workflows
+(`RonanPresle/rpsi-common/.github/workflows/*@refs/heads/main`). A workflow
+of the client repo that calls AWS directly is rejected.
+
+IAM cannot read the `job_workflow_ref` claim, only `sub`. So each client
+repo puts `job_workflow_ref` in its `sub` (repo admin, once per repo):
+
+```sh
+gh api -X PUT repos/<owner>/<repo>/actions/oidc/customization/sub \
+  --input - <<< '{"use_default": false, "include_claim_keys": ["repo", "context", "ref", "job_workflow_ref"]}'
+```
+
+The repo must also use immutable subject claims (`use_immutable_subject: true`
+in `gh api repos/<owner>/<repo>/actions/oidc/customization/sub`). Accepted
+subjects, with `W` = `RonanPresle/rpsi-common/.github/workflows`:
+
+| Role | `sub` |
+|---|---|
+| `deploy` | `repo:<owner>@<owner-id>/<repo>@<repo-id>:environment:<env>:ref:<ref>:job_workflow_ref:W/cd.yml@refs/heads/main` |
+| `diff` (PR) | `repo:<owner>@<owner-id>/<repo>@<repo-id>:pull_request:ref:refs/pull/*/merge:job_workflow_ref:W/cdk-diff.yml@refs/heads/main` |
+| `diff` (CD) | `repo:<owner>@<owner-id>/<repo>@<repo-id>:ref:refs/heads/main:ref:refs/heads/main:job_workflow_ref:W/cdk-diff.yml@refs/heads/main` |
+
+The template applies to every OIDC token of the repo, so any other workflow
+of that repo assuming a role stops working. Cutover order for a repo:
+
+1. Migrate its CI and CD to the `rpsi-common` workflows.
+2. Deploy `<env>-shared-github-deploy-roles`.
+3. Set the subject template above.
+4. Check that a PR diff, a CD diff and a deploy succeed.
+
+Moving `rpsi-common` callers off `@main` (e.g. `@v1`) requires updating
+`COMMON_WORKFLOWS_REF` in `infra/src/github-deploy-roles/stack.ts` first.
 
 ## cdk diff on pull requests
 
@@ -94,7 +121,7 @@ the repo's OIDC subject customization (`use_immutable_subject: true`,
 posts the result as one PR comment per env, updated on each push. A failing diff fails
 the job. Fork and Dependabot PRs are skipped. It assumes the role
 `arn:aws:iam::<aws-account-id>:role/<env>-<app>-github-diff`, so add a
-`pull-request` role for the repo first (see above).
+`diff` role for the repo first (see above).
 
 Call it from another repo, pinned by commit SHA:
 
