@@ -18,12 +18,12 @@ const deployRoleSchema = z.strictObject({
   ref: z.string(),
 })
 
-const pullRequestRoleSchema = z.strictObject({
-  trust: z.literal('pull-request'),
+const diffRoleSchema = z.strictObject({
+  trust: z.literal('diff'),
   ...repoFields,
 })
 
-const roleSchema = z.discriminatedUnion('trust', [deployRoleSchema, pullRequestRoleSchema])
+const roleSchema = z.discriminatedUnion('trust', [deployRoleSchema, diffRoleSchema])
 
 export const githubDeployRolesConfigSchema = z.strictObject({
   account: accountSchema,

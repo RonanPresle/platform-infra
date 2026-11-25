@@ -22,13 +22,20 @@ function parse(override: Record<string, string>) {
   })
 }
 
-const pullRequestRole = {
-  trust: 'pull-request',
+const diffRole = {
+  trust: 'diff',
   owner: 'RonanPresle',
   ownerId: '4003829',
   repo: 'platform-infra',
   repoId: '1448450411',
   roleName: 'dev-platform-infra-github-diff',
+}
+
+const hikersDiffRole = {
+  ...diffRole,
+  repo: 'hikers',
+  repoId: '1418184511',
+  roleName: 'dev-hikers-github-diff',
 }
 
 function parseRole(candidate: Record<string, string>) {
@@ -40,16 +47,20 @@ function parseRole(candidate: Record<string, string>) {
 }
 
 describe('githubDeployRolesConfigSchema', () => {
-  it('accepts a pull-request role', () => {
-    expect(parseRole(pullRequestRole).success).toBe(true)
+  it('accepts a diff role', () => {
+    expect(parseRole(diffRole).success).toBe(true)
   })
 
-  it('rejects a pull-request role with an environment', () => {
-    expect(parseRole({ ...pullRequestRole, environment: 'dev' }).success).toBe(false)
+  it('rejects a diff role with an environment', () => {
+    expect(parseRole({ ...diffRole, environment: 'dev' }).success).toBe(false)
   })
 
-  it('rejects a pull-request role with a ref', () => {
-    expect(parseRole({ ...pullRequestRole, ref: 'refs/heads/main' }).success).toBe(false)
+  it('rejects a diff role with a ref', () => {
+    expect(parseRole({ ...diffRole, ref: 'refs/heads/main' }).success).toBe(false)
+  })
+
+  it('rejects the former pull-request trust', () => {
+    expect(parseRole({ ...diffRole, trust: 'pull-request' }).success).toBe(false)
   })
 
   it('rejects a role without trust', () => {
@@ -79,6 +90,6 @@ describe('github deploy roles config files', () => {
   it('loads the real dev config', () => {
     const dir = fileURLToPath(new URL('../../config/github-deploy-roles', import.meta.url))
     const config = loadConfig('dev', dir, githubDeployRolesConfigSchema)
-    expect(config).toEqual({ account: '288497659558', region: 'ca-central-1', roles: [role, pullRequestRole], env: 'dev' })
+    expect(config).toEqual({ account: '288497659558', region: 'ca-central-1', roles: [role, diffRole, hikersDiffRole], env: 'dev' })
   })
 })

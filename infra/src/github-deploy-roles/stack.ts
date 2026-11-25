@@ -11,15 +11,44 @@ import type { Environment } from '../config.ts'
 import type { GithubDeployRole, GithubDeployRolesConfig } from './config.ts'
 
 const GITHUB_OIDC_HOST = 'token.actions.githubusercontent.com'
+const COMMON_WORKFLOWS_PATH = 'RonanPresle/rpsi-common/.github/workflows'
+const COMMON_WORKFLOWS_REF = 'refs/heads/main'
+
+function commonWorkflowRef(workflow: string): string {
+  return `job_workflow_ref:${COMMON_WORKFLOWS_PATH}/${workflow}@${COMMON_WORKFLOWS_REF}`
+}
 
 export interface GithubDeployRolesStackProps extends StackProps {
   readonly config: GithubDeployRolesConfig & { env: Environment }
 }
 
-function subject(role: GithubDeployRole): string {
-  const repoClaim = `repo:${role.owner}@${role.ownerId}/${role.repo}@${role.repoId}`
-  if (role.trust === 'pull-request') return `${repoClaim}:pull_request`
-  return `${repoClaim}:environment:${role.environment}:ref:${role.ref}`
+function repoClaim(role: GithubDeployRole): string {
+  return `repo:${role.owner}@${role.ownerId}/${role.repo}@${role.repoId}`
+}
+
+function subjectConditions(role: GithubDeployRole): Record<string, Record<string, unknown>> {
+  const aud = { [`${GITHUB_OIDC_HOST}:aud`]: 'sts.amazonaws.com' }
+  const sub = `${GITHUB_OIDC_HOST}:sub`
+  const repo = repoClaim(role)
+  if (role.trust === 'diff') {
+    const workflow = commonWorkflowRef('cdk-diff.yml')
+    return {
+      StringEquals: aud,
+      StringLike: {
+        [sub]: [
+          `${repo}:pull_request:ref:refs/pull/*/merge:${workflow}`,
+          `${repo}:ref:refs/heads/main:ref:refs/heads/main:${workflow}`,
+        ],
+      },
+    }
+  }
+  const workflow = commonWorkflowRef('cd.yml')
+  return {
+    StringEquals: {
+      ...aud,
+      [sub]: `${repo}:environment:${role.environment}:ref:${role.ref}:${workflow}`,
+    },
+  }
 }
 
 function assumeRolePolicy(resource: string): PolicyDocument {
@@ -33,7 +62,7 @@ function inlinePolicies(
   account: string,
   region: string,
 ): Record<string, PolicyDocument> {
-  if (role.trust === 'pull-request') {
+  if (role.trust === 'diff') {
     const lookupRole = `arn:aws:iam::${account}:role/cdk-hnb659fds-lookup-role-${account}-${region}`
     return { AssumeCdkLookupRole: assumeRolePolicy(lookupRole) }
   }
@@ -54,12 +83,7 @@ export class GithubDeployRolesStack extends Stack {
     for (const role of roles) {
       const deployRole = new Role(this, role.roleName, {
         roleName: role.roleName,
-        assumedBy: new WebIdentityPrincipal(provider.oidcProviderArn, {
-          StringEquals: {
-            [`${GITHUB_OIDC_HOST}:aud`]: 'sts.amazonaws.com',
-            [`${GITHUB_OIDC_HOST}:sub`]: subject(role),
-          },
-        }),
+        assumedBy: new WebIdentityPrincipal(provider.oidcProviderArn, subjectConditions(role)),
         inlinePolicies: inlinePolicies(role, account, region),
       })
       new CfnOutput(this, `${role.roleName}-Arn`, { value: deployRole.roleArn })

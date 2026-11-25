@@ -16,7 +16,7 @@ const hikers: GithubDeployRole = {
 }
 
 const platformInfraDiff: GithubDeployRole = {
-  trust: 'pull-request',
+  trust: 'diff',
   owner: 'RonanPresle',
   ownerId: '4003829',
   repo: 'platform-infra',
@@ -30,7 +30,7 @@ function synth(roles: GithubDeployRole[] = [hikers]): Template {
 }
 
 describe('GithubDeployRolesStack', () => {
-  it('trusts only the configured repo, environment and ref through github oidc', () => {
+  it('trusts only the common cd workflow for the configured repo, environment and ref', () => {
     synth().hasResourceProperties('AWS::IAM::Role', {
       RoleName: 'dev-hikers-github-deploy',
       AssumeRolePolicyDocument: Match.objectEquals({
@@ -47,7 +47,7 @@ describe('GithubDeployRolesStack', () => {
               StringEquals: {
                 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
                 'token.actions.githubusercontent.com:sub':
-                  'repo:RonanPresle@4003829/hikers@1418184511:environment:dev:ref:refs/heads/main',
+                  'repo:RonanPresle@4003829/hikers@1418184511:environment:dev:ref:refs/heads/main:job_workflow_ref:RonanPresle/rpsi-common/.github/workflows/cd.yml@refs/heads/main',
               },
             },
           },
@@ -90,7 +90,7 @@ describe('GithubDeployRolesStack', () => {
     )
   })
 
-  it('trusts only pull requests of the configured repo through github oidc', () => {
+  it('trusts only the common cdk diff workflow on pull requests and main of the configured repo', () => {
     synth([platformInfraDiff]).hasResourceProperties('AWS::IAM::Role', {
       RoleName: 'dev-platform-infra-github-diff',
       AssumeRolePolicyDocument: Match.objectEquals({
@@ -106,8 +106,12 @@ describe('GithubDeployRolesStack', () => {
             Condition: {
               StringEquals: {
                 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-                'token.actions.githubusercontent.com:sub':
-                  'repo:RonanPresle@4003829/platform-infra@1448450411:pull_request',
+              },
+              StringLike: {
+                'token.actions.githubusercontent.com:sub': [
+                  'repo:RonanPresle@4003829/platform-infra@1448450411:pull_request:ref:refs/pull/*/merge:job_workflow_ref:RonanPresle/rpsi-common/.github/workflows/cdk-diff.yml@refs/heads/main',
+                  'repo:RonanPresle@4003829/platform-infra@1448450411:ref:refs/heads/main:ref:refs/heads/main:job_workflow_ref:RonanPresle/rpsi-common/.github/workflows/cdk-diff.yml@refs/heads/main',
+                ],
               },
             },
           },
@@ -116,7 +120,7 @@ describe('GithubDeployRolesStack', () => {
     })
   })
 
-  it('only allows pull-request roles to assume the cdk lookup role', () => {
+  it('only allows diff roles to assume the cdk lookup role', () => {
     synth([platformInfraDiff]).hasResourceProperties('AWS::IAM::Role', {
       ManagedPolicyArns: Match.absent(),
       Policies: [
@@ -138,7 +142,7 @@ describe('GithubDeployRolesStack', () => {
     })
   })
 
-  it('outputs the pull-request role arn', () => {
+  it('outputs the diff role arn', () => {
     synth([platformInfraDiff]).hasOutput('devplatforminfragithubdiffArn', {
       Value: { 'Fn::GetAtt': [Match.stringLikeRegexp('^devplatforminfragithubdiff'), 'Arn'] },
     })
