@@ -115,48 +115,17 @@ of that repo assuming a role stops working. Cutover order for a repo:
 Moving `rpsi-common` callers off `@main` (e.g. `@v1`) requires updating
 `COMMON_WORKFLOWS_REF` in `infra/src/github-deploy-roles/stack.ts` first.
 
-## cdk diff on pull requests
+## CI
 
-`.github/workflows/cdk-diff.yml` is a reusable workflow. It runs `cdk diff` and
-posts the result as one PR comment per env, updated on each push. A failing diff fails
-the job. Fork and Dependabot PRs are skipped. It assumes the role
-`arn:aws:iam::<aws-account-id>:role/<env>-<app>-github-diff`, so add a
-`diff` role for the repo first (see above).
+`.github/workflows/ci.yml` runs on every pull request and calls two
+`rpsi-common` reusable workflows:
 
-Call it from another repo, pinned by commit SHA:
-
-```yaml
-on:
-  pull_request:
-
-jobs:
-  diff:
-    permissions:
-      contents: read
-      id-token: write
-      pull-requests: write
-    uses: <owner>/platform-infra/.github/workflows/cdk-diff.yml@<sha>
-    with:
-      app: <app>
-```
-
-| Input | Default |
-|---|---|
-| `app` | required |
-| `env` | `dev` |
-| `aws-account-id` | `288497659558` |
-| `aws-region` | `ca-central-1` |
-| `working-directory` | `infra` (where `pnpm exec cdk` runs) |
-| `cdk-args` | empty, appended to `-c env=<env>` |
-| `title` | `cdk diff (<env>)` |
-
-Install: by default the workflow runs pnpm setup, Node from `.nvmrc` and
-`pnpm install --frozen-lockfile`. To replace it, add a composite action at
-`.github/actions/cdk-setup/action.yml` in the calling repo.
-
-Other repos can only call it if platform-infra allows it (manual, once):
-Settings → Actions → General → Access → "Accessible from repositories owned
-by the user".
+- `ci`: installs dependencies, runs `.github/actions/ci` (`pnpm lint`,
+  `pnpm typecheck`, `pnpm test`, and `pnpm --filter infra cdk:synth`), and
+  uploads `infra/cdk.out`.
+- `cdk-diff`: assumes `dev-platform-infra-github-diff` via OIDC and diffs the
+  synthesized `infra/cdk.out`, posting the result as a sticky PR comment (fork
+  and Dependabot PRs are skipped).
 
 ## Add a prod role
 
