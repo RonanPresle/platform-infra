@@ -13,7 +13,7 @@ const repoFields = {
 
 const deployRoleSchema = z.strictObject({
   trust: z.literal('deploy'),
-  scope: z.string().optional(),
+  scope: z.literal('platform-infra').optional(),
   ...repoFields,
   environment: z.string(),
   ref: z.string(),

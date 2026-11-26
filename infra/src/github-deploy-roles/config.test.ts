@@ -76,6 +76,10 @@ describe('githubDeployRolesConfigSchema', () => {
     expect(parseRole({ ...role, scope: 'platform-infra' }).success).toBe(true)
   })
 
+  it('rejects an unknown scope on a deploy role', () => {
+    expect(parseRole({ ...role, scope: 'other' }).success).toBe(false)
+  })
+
   it('rejects a deploy role without ref', () => {
     const { ref: _ref, ...withoutRef } = role
     expect(parseRole(withoutRef).success).toBe(false)
