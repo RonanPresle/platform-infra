@@ -51,9 +51,13 @@ function subjectConditions(role: GithubDeployRole): Record<string, Record<string
   }
 }
 
-function assumeRolePolicy(resource: string): PolicyDocument {
+export function platformInfraCdkDeployRoleName(env: Environment): string {
+  return `${env}-platform-infra-cdk-deploy`
+}
+
+function assumeRolePolicy(...resources: string[]): PolicyDocument {
   return new PolicyDocument({
-    statements: [new PolicyStatement({ actions: ['sts:AssumeRole'], resources: [resource] })],
+    statements: [new PolicyStatement({ actions: ['sts:AssumeRole'], resources })],
   })
 }
 
@@ -61,10 +65,20 @@ function inlinePolicies(
   role: GithubDeployRole,
   account: string,
   region: string,
+  env: Environment,
 ): Record<string, PolicyDocument> {
+  const lookupRole = `arn:aws:iam::${account}:role/cdk-hnb659fds-lookup-role-${account}-${region}`
   if (role.trust === 'diff') {
-    const lookupRole = `arn:aws:iam::${account}:role/cdk-hnb659fds-lookup-role-${account}-${region}`
     return { AssumeCdkLookupRole: assumeRolePolicy(lookupRole) }
+  }
+  if (role.scope === 'platform-infra') {
+    return {
+      AssumeScopedCdkRoles: assumeRolePolicy(
+        `arn:aws:iam::${account}:role/cdk-hnb659fds-file-publishing-role-${account}-${region}`,
+        lookupRole,
+        `arn:aws:iam::${account}:role/${platformInfraCdkDeployRoleName(env)}`,
+      ),
+    }
   }
   return {
     AssumeCdkBootstrapRoles: assumeRolePolicy(`arn:aws:iam::${account}:role/cdk-hnb659fds-*`),
@@ -73,7 +87,7 @@ function inlinePolicies(
 
 export class GithubDeployRolesStack extends Stack {
   constructor(scope: Construct, id: string, props: GithubDeployRolesStackProps) {
-    const { account, region, roles } = props.config
+    const { account, region, roles, env } = props.config
     super(scope, id, { ...props, env: { account, region } })
     const provider = OidcProviderNative.fromOidcProviderArn(
       this,
@@ -84,7 +98,7 @@ export class GithubDeployRolesStack extends Stack {
       const deployRole = new Role(this, role.roleName, {
         roleName: role.roleName,
         assumedBy: new WebIdentityPrincipal(provider.oidcProviderArn, subjectConditions(role)),
-        inlinePolicies: inlinePolicies(role, account, region),
+        inlinePolicies: inlinePolicies(role, account, region, env),
       })
       new CfnOutput(this, `${role.roleName}-Arn`, { value: deployRole.roleArn })
     }

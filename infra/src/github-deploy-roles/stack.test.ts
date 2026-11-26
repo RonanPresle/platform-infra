@@ -24,6 +24,15 @@ const platformInfraDiff: GithubDeployRole = {
   roleName: 'dev-platform-infra-github-diff',
 }
 
+const platformInfraDeploy: GithubDeployRole = {
+  ...platformInfraDiff,
+  trust: 'deploy',
+  scope: 'platform-infra',
+  environment: 'dev',
+  ref: 'refs/heads/main',
+  roleName: 'dev-platform-infra-github-deploy',
+}
+
 function synth(roles: GithubDeployRole[] = [hikers]): Template {
   const config = { account: '111111111111', region: 'ca-central-1', roles, env: 'dev' as const }
   return Template.fromStack(new GithubDeployRolesStack(new App(), 'test', { config }))
@@ -145,6 +154,32 @@ describe('GithubDeployRolesStack', () => {
   it('outputs the diff role arn', () => {
     synth([platformInfraDiff]).hasOutput('devplatforminfragithubdiffArn', {
       Value: { 'Fn::GetAtt': [Match.stringLikeRegexp('^devplatforminfragithubdiff'), 'Arn'] },
+    })
+  })
+
+  it('restricts platform-infra deploy role to file publishing, lookup, and scoped cdk deploy roles', () => {
+    synth([platformInfraDeploy]).hasResourceProperties('AWS::IAM::Role', {
+      RoleName: 'dev-platform-infra-github-deploy',
+      ManagedPolicyArns: Match.absent(),
+      Policies: [
+        {
+          PolicyName: 'AssumeScopedCdkRoles',
+          PolicyDocument: Match.objectEquals({
+            Version: '2012-10-17',
+            Statement: [
+              {
+                Action: 'sts:AssumeRole',
+                Effect: 'Allow',
+                Resource: [
+                  'arn:aws:iam::111111111111:role/cdk-hnb659fds-file-publishing-role-111111111111-ca-central-1',
+                  'arn:aws:iam::111111111111:role/cdk-hnb659fds-lookup-role-111111111111-ca-central-1',
+                  'arn:aws:iam::111111111111:role/dev-platform-infra-cdk-deploy',
+                ],
+              },
+            ],
+          }),
+        },
+      ],
     })
   })
 })
