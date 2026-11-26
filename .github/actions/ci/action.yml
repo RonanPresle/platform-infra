@@ -1,0 +1,14 @@
+name: CI
+description: platform-infra checks, run by the rpsi-common CI after install. Synthesizes infra/cdk.out for the cdk diff.
+
+runs:
+  using: composite
+  steps:
+    - run: pnpm lint
+      shell: bash
+    - run: pnpm typecheck
+      shell: bash
+    - run: pnpm test
+      shell: bash
+    - run: pnpm --filter infra cdk:synth
+      shell: bash
