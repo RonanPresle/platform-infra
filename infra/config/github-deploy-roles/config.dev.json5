@@ -12,6 +12,17 @@
       roleName: 'dev-hikers-github-deploy',
     },
     {
+      trust: 'deploy',
+      scope: 'platform-infra',
+      owner: 'RonanPresle',
+      ownerId: '4003829',
+      repo: 'platform-infra',
+      repoId: '1448450411',
+      environment: 'dev',
+      ref: 'refs/heads/main',
+      roleName: 'dev-platform-infra-github-deploy',
+    },
+    {
       trust: 'diff',
       owner: 'RonanPresle',
       ownerId: '4003829',

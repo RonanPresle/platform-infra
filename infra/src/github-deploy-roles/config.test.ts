@@ -38,6 +38,15 @@ const hikersDiffRole = {
   roleName: 'dev-hikers-github-diff',
 }
 
+const platformInfraDeployRole = {
+  ...diffRole,
+  trust: 'deploy',
+  scope: 'platform-infra',
+  environment: 'dev',
+  ref: 'refs/heads/main',
+  roleName: 'dev-platform-infra-github-deploy',
+}
+
 function parseRole(candidate: Record<string, string>) {
   return githubDeployRolesConfigSchema.safeParse({
     account: '111111111111',
@@ -98,6 +107,11 @@ describe('github deploy roles config files', () => {
   it('loads the real dev config', () => {
     const dir = fileURLToPath(new URL('../../config/github-deploy-roles', import.meta.url))
     const config = loadConfig('dev', dir, githubDeployRolesConfigSchema)
-    expect(config).toEqual({ account: '288497659558', region: 'ca-central-1', roles: [role, diffRole, hikersDiffRole], env: 'dev' })
+    expect(config).toEqual({
+      account: '288497659558',
+      region: 'ca-central-1',
+      roles: [role, platformInfraDeployRole, diffRole, hikersDiffRole],
+      env: 'dev',
+    })
   })
 })
