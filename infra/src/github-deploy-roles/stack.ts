@@ -179,11 +179,12 @@ export class GithubDeployRolesStack extends Stack {
       })
       new CfnOutput(this, `${cfnExecRoleName}-Arn`, { value: cfnExecRole.roleArn })
       const cdkDeployRoleName = platformInfraCdkDeployRoleName(env)
-      new Role(this, cdkDeployRoleName, {
+      const cdkDeployRole = new Role(this, cdkDeployRoleName, {
         roleName: cdkDeployRoleName,
         assumedBy: new AccountPrincipal(account),
         inlinePolicies: { DeployPlatformInfraStacks: cdkDeployPolicy(account, region, env) },
       })
+      new CfnOutput(this, `${cdkDeployRoleName}-Arn`, { value: cdkDeployRole.roleArn })
     }
   }
 }

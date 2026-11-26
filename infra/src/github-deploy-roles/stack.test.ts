@@ -295,4 +295,10 @@ describe('GithubDeployRolesStack', () => {
       ],
     })
   })
+
+  it('outputs the cdk deploy role arn', () => {
+    synth([platformInfraDeploy]).hasOutput('devplatforminfracdkdeployArn', {
+      Value: { 'Fn::GetAtt': [Match.stringLikeRegexp('^devplatforminfracdkdeploy'), 'Arn'] },
+    })
+  })
 })
