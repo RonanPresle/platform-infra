@@ -141,11 +141,12 @@ export class GithubDeployRolesStack extends Stack {
     }
     if (roles.some((r) => r.trust === 'deploy' && r.scope === 'platform-infra')) {
       const cfnExecRoleName = platformInfraCfnExecRoleName(env)
-      new Role(this, cfnExecRoleName, {
+      const cfnExecRole = new Role(this, cfnExecRoleName, {
         roleName: cfnExecRoleName,
         assumedBy: new ServicePrincipal('cloudformation.amazonaws.com'),
         inlinePolicies: { ManagePlatformInfraIam: cfnExecPolicy(account, env) },
       })
+      new CfnOutput(this, `${cfnExecRoleName}-Arn`, { value: cfnExecRole.roleArn })
     }
   }
 }

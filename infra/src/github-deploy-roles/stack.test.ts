@@ -233,4 +233,10 @@ describe('GithubDeployRolesStack', () => {
       ],
     })
   })
+
+  it('outputs the cfn execution role arn', () => {
+    synth([platformInfraDeploy]).hasOutput('devplatforminfracfnexecArn', {
+      Value: { 'Fn::GetAtt': [Match.stringLikeRegexp('^devplatforminfracfnexec'), 'Arn'] },
+    })
+  })
 })
