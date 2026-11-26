@@ -239,4 +239,60 @@ describe('GithubDeployRolesStack', () => {
       Value: { 'Fn::GetAtt': [Match.stringLikeRegexp('^devplatforminfracfnexec'), 'Arn'] },
     })
   })
+
+  it('creates a scoped cdk deploy role for platform-infra', () => {
+    synth([platformInfraDeploy]).hasResourceProperties('AWS::IAM::Role', {
+      RoleName: 'dev-platform-infra-cdk-deploy',
+      ManagedPolicyArns: Match.absent(),
+      AssumeRolePolicyDocument: Match.objectEquals({
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Action: 'sts:AssumeRole',
+            Effect: 'Allow',
+            Principal: { AWS: { 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, ':iam::111111111111:root']] } },
+          },
+        ],
+      }),
+      Policies: [
+        {
+          PolicyName: 'DeployPlatformInfraStacks',
+          PolicyDocument: Match.objectEquals({
+            Version: '2012-10-17',
+            Statement: [
+              {
+                Action: [
+                  'cloudformation:CreateChangeSet', 'cloudformation:DeleteChangeSet', 'cloudformation:DeleteStack',
+                  'cloudformation:DescribeChangeSet', 'cloudformation:DescribeStackEvents', 'cloudformation:DescribeStackResources',
+                  'cloudformation:DescribeStacks', 'cloudformation:ExecuteChangeSet', 'cloudformation:GetTemplate',
+                  'cloudformation:ListStackResources',
+                ],
+                Effect: 'Allow',
+                Resource: 'arn:aws:cloudformation:ca-central-1:111111111111:stack/dev-shared-*/*',
+              },
+              {
+                Action: 'iam:PassRole',
+                Condition: { StringEquals: { 'iam:PassedToService': 'cloudformation.amazonaws.com' } },
+                Effect: 'Allow',
+                Resource: 'arn:aws:iam::111111111111:role/dev-platform-infra-cfn-exec',
+              },
+              {
+                Action: 'ssm:GetParameter',
+                Effect: 'Allow',
+                Resource: 'arn:aws:ssm:ca-central-1:111111111111:parameter/cdk-bootstrap/hnb659fds/version',
+              },
+              {
+                Action: ['s3:GetObject*', 's3:GetBucket*', 's3:List*'],
+                Effect: 'Allow',
+                Resource: [
+                  'arn:aws:s3:::cdk-hnb659fds-assets-111111111111-ca-central-1',
+                  'arn:aws:s3:::cdk-hnb659fds-assets-111111111111-ca-central-1/*',
+                ],
+              },
+            ],
+          }),
+        },
+      ],
+    })
+  })
 })

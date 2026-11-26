@@ -1,5 +1,6 @@
 import { CfnOutput, Stack, type StackProps } from 'aws-cdk-lib'
 import {
+  AccountPrincipal,
   OidcProviderNative,
   PolicyDocument,
   PolicyStatement,
@@ -92,6 +93,36 @@ function cfnExecPolicy(account: string, env: Environment): PolicyDocument {
   })
 }
 
+function cdkDeployPolicy(account: string, region: string, env: Environment): PolicyDocument {
+  const assetsBucket = `arn:aws:s3:::cdk-hnb659fds-assets-${account}-${region}`
+  return new PolicyDocument({
+    statements: [
+      new PolicyStatement({
+        actions: [
+          'cloudformation:CreateChangeSet', 'cloudformation:DeleteChangeSet', 'cloudformation:DeleteStack',
+          'cloudformation:DescribeChangeSet', 'cloudformation:DescribeStackEvents', 'cloudformation:DescribeStackResources',
+          'cloudformation:DescribeStacks', 'cloudformation:ExecuteChangeSet', 'cloudformation:GetTemplate',
+          'cloudformation:ListStackResources',
+        ],
+        resources: [`arn:aws:cloudformation:${region}:${account}:stack/${env}-shared-*/*`],
+      }),
+      new PolicyStatement({
+        actions: ['iam:PassRole'],
+        resources: [`arn:aws:iam::${account}:role/${platformInfraCfnExecRoleName(env)}`],
+        conditions: { StringEquals: { 'iam:PassedToService': 'cloudformation.amazonaws.com' } },
+      }),
+      new PolicyStatement({
+        actions: ['ssm:GetParameter'],
+        resources: [`arn:aws:ssm:${region}:${account}:parameter/cdk-bootstrap/hnb659fds/version`],
+      }),
+      new PolicyStatement({
+        actions: ['s3:GetObject*', 's3:GetBucket*', 's3:List*'],
+        resources: [assetsBucket, `${assetsBucket}/*`],
+      }),
+    ],
+  })
+}
+
 function assumeRolePolicy(...resources: string[]): PolicyDocument {
   return new PolicyDocument({
     statements: [new PolicyStatement({ actions: ['sts:AssumeRole'], resources })],
@@ -147,6 +178,12 @@ export class GithubDeployRolesStack extends Stack {
         inlinePolicies: { ManagePlatformInfraIam: cfnExecPolicy(account, env) },
       })
       new CfnOutput(this, `${cfnExecRoleName}-Arn`, { value: cfnExecRole.roleArn })
+      const cdkDeployRoleName = platformInfraCdkDeployRoleName(env)
+      new Role(this, cdkDeployRoleName, {
+        roleName: cdkDeployRoleName,
+        assumedBy: new AccountPrincipal(account),
+        inlinePolicies: { DeployPlatformInfraStacks: cdkDeployPolicy(account, region, env) },
+      })
     }
   }
 }
