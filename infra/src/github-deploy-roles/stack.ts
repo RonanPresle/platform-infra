@@ -7,6 +7,7 @@ import {
   Role,
   ServicePrincipal,
   WebIdentityPrincipal,
+  type IPrincipal,
 } from 'aws-cdk-lib/aws-iam'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
@@ -53,72 +54,49 @@ function subjectConditions(role: GithubDeployRole): Record<string, Record<string
   }
 }
 
-export function platformInfraCfnExecRoleName(env: Environment): string {
-  return `${env}-platform-infra-cfn-exec`
-}
+export const platformInfraCfnExecRoleName = (env: Environment): string => `${env}-platform-infra-cfn-exec`
+export const platformInfraCdkDeployRoleName = (env: Environment): string => `${env}-platform-infra-cdk-deploy`
 
-export function platformInfraCdkDeployRoleName(env: Environment): string {
-  return `${env}-platform-infra-cdk-deploy`
-}
+const roleArn = (account: string, name: string) => `arn:aws:iam::${account}:role/${name}`
+const allow = (actions: string[], resources: string[], conditions?: Record<string, unknown>) =>
+  new PolicyStatement({ actions, resources, conditions })
 
 function cfnExecPolicy(account: string, env: Environment): PolicyDocument {
   return new PolicyDocument({
     statements: [
-      new PolicyStatement({
-        actions: [
-          'iam:CreateRole', 'iam:DeleteRole', 'iam:GetRole', 'iam:UpdateRole',
-          'iam:UpdateRoleDescription', 'iam:UpdateAssumeRolePolicy', 'iam:PutRolePolicy',
-          'iam:DeleteRolePolicy', 'iam:GetRolePolicy', 'iam:ListRolePolicies',
-          'iam:ListAttachedRolePolicies', 'iam:TagRole', 'iam:UntagRole',
-        ],
-        resources: [`arn:aws:iam::${account}:role/${env}-*-github-*`],
-      }),
-      new PolicyStatement({
-        actions: [
-          'iam:CreateOpenIDConnectProvider', 'iam:DeleteOpenIDConnectProvider',
-          'iam:GetOpenIDConnectProvider', 'iam:UpdateOpenIDConnectProviderThumbprint',
-          'iam:AddClientIDToOpenIDConnectProvider', 'iam:RemoveClientIDFromOpenIDConnectProvider',
-          'iam:TagOpenIDConnectProvider', 'iam:UntagOpenIDConnectProvider',
-        ],
-        resources: [`arn:aws:iam::${account}:oidc-provider/${GITHUB_OIDC_HOST}`],
-      }),
-      new PolicyStatement({
-        actions: ['iam:GetRole', 'iam:GetRolePolicy', 'iam:ListRolePolicies', 'iam:ListAttachedRolePolicies'],
-        resources: [
-          `arn:aws:iam::${account}:role/${platformInfraCfnExecRoleName(env)}`,
-          `arn:aws:iam::${account}:role/${platformInfraCdkDeployRoleName(env)}`,
-        ],
-      }),
+      allow([
+        'iam:CreateRole', 'iam:DeleteRole', 'iam:GetRole', 'iam:UpdateRole', 'iam:UpdateRoleDescription',
+        'iam:UpdateAssumeRolePolicy', 'iam:PutRolePolicy', 'iam:DeleteRolePolicy', 'iam:GetRolePolicy',
+        'iam:ListRolePolicies', 'iam:ListAttachedRolePolicies', 'iam:TagRole', 'iam:UntagRole',
+      ], [roleArn(account, `${env}-*-github-*`)]),
+      allow([
+        'iam:CreateOpenIDConnectProvider', 'iam:DeleteOpenIDConnectProvider', 'iam:GetOpenIDConnectProvider',
+        'iam:UpdateOpenIDConnectProviderThumbprint', 'iam:AddClientIDToOpenIDConnectProvider',
+        'iam:RemoveClientIDFromOpenIDConnectProvider', 'iam:TagOpenIDConnectProvider', 'iam:UntagOpenIDConnectProvider',
+      ], [`arn:aws:iam::${account}:oidc-provider/${GITHUB_OIDC_HOST}`]),
+      allow(
+        ['iam:GetRole', 'iam:GetRolePolicy', 'iam:ListRolePolicies', 'iam:ListAttachedRolePolicies'],
+        [roleArn(account, platformInfraCfnExecRoleName(env)), roleArn(account, platformInfraCdkDeployRoleName(env))],
+      ),
     ],
   })
 }
 
 function cdkDeployPolicy(account: string, region: string, env: Environment): PolicyDocument {
-  const assetsBucket = `arn:aws:s3:::cdk-hnb659fds-assets-${account}-${region}`
+  const assets = `arn:aws:s3:::cdk-hnb659fds-assets-${account}-${region}`
   return new PolicyDocument({
     statements: [
-      new PolicyStatement({
-        actions: [
-          'cloudformation:CreateChangeSet', 'cloudformation:DeleteChangeSet', 'cloudformation:DeleteStack',
-          'cloudformation:DescribeChangeSet', 'cloudformation:DescribeStackEvents', 'cloudformation:DescribeStackResources',
-          'cloudformation:DescribeStacks', 'cloudformation:ExecuteChangeSet', 'cloudformation:GetTemplate',
-          'cloudformation:ListStackResources',
-        ],
-        resources: [`arn:aws:cloudformation:${region}:${account}:stack/${env}-shared-*/*`],
+      allow([
+        'cloudformation:CreateChangeSet', 'cloudformation:DeleteChangeSet', 'cloudformation:DeleteStack',
+        'cloudformation:DescribeChangeSet', 'cloudformation:DescribeStackEvents', 'cloudformation:DescribeStackResources',
+        'cloudformation:DescribeStacks', 'cloudformation:ExecuteChangeSet', 'cloudformation:GetTemplate',
+        'cloudformation:ListStackResources',
+      ], [`arn:aws:cloudformation:${region}:${account}:stack/${env}-shared-*/*`]),
+      allow(['iam:PassRole'], [roleArn(account, platformInfraCfnExecRoleName(env))], {
+        StringEquals: { 'iam:PassedToService': 'cloudformation.amazonaws.com' },
       }),
-      new PolicyStatement({
-        actions: ['iam:PassRole'],
-        resources: [`arn:aws:iam::${account}:role/${platformInfraCfnExecRoleName(env)}`],
-        conditions: { StringEquals: { 'iam:PassedToService': 'cloudformation.amazonaws.com' } },
-      }),
-      new PolicyStatement({
-        actions: ['ssm:GetParameter'],
-        resources: [`arn:aws:ssm:${region}:${account}:parameter/cdk-bootstrap/hnb659fds/version`],
-      }),
-      new PolicyStatement({
-        actions: ['s3:GetObject*', 's3:GetBucket*', 's3:List*'],
-        resources: [assetsBucket, `${assetsBucket}/*`],
-      }),
+      allow(['ssm:GetParameter'], [`arn:aws:ssm:${region}:${account}:parameter/cdk-bootstrap/hnb659fds/version`]),
+      allow(['s3:GetObject*', 's3:GetBucket*', 's3:List*'], [assets, `${assets}/*`]),
     ],
   })
 }
@@ -135,16 +113,16 @@ function inlinePolicies(
   region: string,
   env: Environment,
 ): Record<string, PolicyDocument> {
-  const lookupRole = `arn:aws:iam::${account}:role/cdk-hnb659fds-lookup-role-${account}-${region}`
   if (role.trust === 'diff') {
+    const lookupRole = `arn:aws:iam::${account}:role/cdk-hnb659fds-lookup-role-${account}-${region}`
     return { AssumeCdkLookupRole: assumeRolePolicy(lookupRole) }
   }
   if (role.scope === 'platform-infra') {
     return {
       AssumeScopedCdkRoles: assumeRolePolicy(
-        `arn:aws:iam::${account}:role/cdk-hnb659fds-file-publishing-role-${account}-${region}`,
-        lookupRole,
-        `arn:aws:iam::${account}:role/${platformInfraCdkDeployRoleName(env)}`,
+        roleArn(account, `cdk-hnb659fds-file-publishing-role-${account}-${region}`),
+        roleArn(account, `cdk-hnb659fds-lookup-role-${account}-${region}`),
+        roleArn(account, platformInfraCdkDeployRoleName(env)),
       ),
     }
   }
@@ -162,6 +140,10 @@ export class GithubDeployRolesStack extends Stack {
       'GithubOidcProvider',
       `arn:aws:iam::${account}:oidc-provider/${GITHUB_OIDC_HOST}`,
     )
+    const addRole = (roleName: string, assumedBy: IPrincipal, policies: Record<string, PolicyDocument>) => {
+      const created = new Role(this, roleName, { roleName, assumedBy, inlinePolicies: policies })
+      new CfnOutput(this, `${roleName}-Arn`, { value: created.roleArn })
+    }
     for (const role of roles) {
       const deployRole = new Role(this, role.roleName, {
         roleName: role.roleName,
@@ -171,20 +153,12 @@ export class GithubDeployRolesStack extends Stack {
       new CfnOutput(this, `${role.roleName}-Arn`, { value: deployRole.roleArn })
     }
     if (roles.some((r) => r.trust === 'deploy' && r.scope === 'platform-infra')) {
-      const cfnExecRoleName = platformInfraCfnExecRoleName(env)
-      const cfnExecRole = new Role(this, cfnExecRoleName, {
-        roleName: cfnExecRoleName,
-        assumedBy: new ServicePrincipal('cloudformation.amazonaws.com'),
-        inlinePolicies: { ManagePlatformInfraIam: cfnExecPolicy(account, env) },
+      addRole(platformInfraCfnExecRoleName(env), new ServicePrincipal('cloudformation.amazonaws.com'), {
+        ManagePlatformInfraIam: cfnExecPolicy(account, env),
       })
-      new CfnOutput(this, `${cfnExecRoleName}-Arn`, { value: cfnExecRole.roleArn })
-      const cdkDeployRoleName = platformInfraCdkDeployRoleName(env)
-      const cdkDeployRole = new Role(this, cdkDeployRoleName, {
-        roleName: cdkDeployRoleName,
-        assumedBy: new AccountPrincipal(account),
-        inlinePolicies: { DeployPlatformInfraStacks: cdkDeployPolicy(account, region, env) },
+      addRole(platformInfraCdkDeployRoleName(env), new AccountPrincipal(account), {
+        DeployPlatformInfraStacks: cdkDeployPolicy(account, region, env),
       })
-      new CfnOutput(this, `${cdkDeployRoleName}-Arn`, { value: cdkDeployRole.roleArn })
     }
   }
 }
