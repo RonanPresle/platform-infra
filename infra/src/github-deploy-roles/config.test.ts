@@ -72,6 +72,10 @@ describe('githubDeployRolesConfigSchema', () => {
     expect(parseRole({ ...role, trust: 'push' }).success).toBe(false)
   })
 
+  it('accepts a deploy role with platform-infra scope', () => {
+    expect(parseRole({ ...role, scope: 'platform-infra' }).success).toBe(true)
+  })
+
   it('rejects a deploy role without ref', () => {
     const { ref: _ref, ...withoutRef } = role
     expect(parseRole(withoutRef).success).toBe(false)
