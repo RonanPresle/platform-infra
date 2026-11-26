@@ -4,6 +4,7 @@ import {
   PolicyDocument,
   PolicyStatement,
   Role,
+  ServicePrincipal,
   WebIdentityPrincipal,
 } from 'aws-cdk-lib/aws-iam'
 import type { Construct } from 'constructs'
@@ -51,8 +52,44 @@ function subjectConditions(role: GithubDeployRole): Record<string, Record<string
   }
 }
 
+export function platformInfraCfnExecRoleName(env: Environment): string {
+  return `${env}-platform-infra-cfn-exec`
+}
+
 export function platformInfraCdkDeployRoleName(env: Environment): string {
   return `${env}-platform-infra-cdk-deploy`
+}
+
+function cfnExecPolicy(account: string, env: Environment): PolicyDocument {
+  return new PolicyDocument({
+    statements: [
+      new PolicyStatement({
+        actions: [
+          'iam:CreateRole', 'iam:DeleteRole', 'iam:GetRole', 'iam:UpdateRole',
+          'iam:UpdateRoleDescription', 'iam:UpdateAssumeRolePolicy', 'iam:PutRolePolicy',
+          'iam:DeleteRolePolicy', 'iam:GetRolePolicy', 'iam:ListRolePolicies',
+          'iam:ListAttachedRolePolicies', 'iam:TagRole', 'iam:UntagRole',
+        ],
+        resources: [`arn:aws:iam::${account}:role/${env}-*-github-*`],
+      }),
+      new PolicyStatement({
+        actions: [
+          'iam:CreateOpenIDConnectProvider', 'iam:DeleteOpenIDConnectProvider',
+          'iam:GetOpenIDConnectProvider', 'iam:UpdateOpenIDConnectProviderThumbprint',
+          'iam:AddClientIDToOpenIDConnectProvider', 'iam:RemoveClientIDFromOpenIDConnectProvider',
+          'iam:TagOpenIDConnectProvider', 'iam:UntagOpenIDConnectProvider',
+        ],
+        resources: [`arn:aws:iam::${account}:oidc-provider/${GITHUB_OIDC_HOST}`],
+      }),
+      new PolicyStatement({
+        actions: ['iam:GetRole', 'iam:GetRolePolicy', 'iam:ListRolePolicies', 'iam:ListAttachedRolePolicies'],
+        resources: [
+          `arn:aws:iam::${account}:role/${platformInfraCfnExecRoleName(env)}`,
+          `arn:aws:iam::${account}:role/${platformInfraCdkDeployRoleName(env)}`,
+        ],
+      }),
+    ],
+  })
 }
 
 function assumeRolePolicy(...resources: string[]): PolicyDocument {
@@ -101,6 +138,14 @@ export class GithubDeployRolesStack extends Stack {
         inlinePolicies: inlinePolicies(role, account, region, env),
       })
       new CfnOutput(this, `${role.roleName}-Arn`, { value: deployRole.roleArn })
+    }
+    if (roles.some((r) => r.trust === 'deploy' && r.scope === 'platform-infra')) {
+      const cfnExecRoleName = platformInfraCfnExecRoleName(env)
+      new Role(this, cfnExecRoleName, {
+        roleName: cfnExecRoleName,
+        assumedBy: new ServicePrincipal('cloudformation.amazonaws.com'),
+        inlinePolicies: { ManagePlatformInfraIam: cfnExecPolicy(account, env) },
+      })
     }
   }
 }

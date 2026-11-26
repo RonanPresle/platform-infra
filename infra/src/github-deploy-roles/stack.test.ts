@@ -182,4 +182,55 @@ describe('GithubDeployRolesStack', () => {
       ],
     })
   })
+
+  it('creates a scoped cloudformation execution role for platform-infra', () => {
+    synth([platformInfraDeploy]).hasResourceProperties('AWS::IAM::Role', {
+      RoleName: 'dev-platform-infra-cfn-exec',
+      ManagedPolicyArns: Match.absent(),
+      AssumeRolePolicyDocument: Match.objectEquals({
+        Version: '2012-10-17',
+        Statement: [
+          { Action: 'sts:AssumeRole', Effect: 'Allow', Principal: { Service: 'cloudformation.amazonaws.com' } },
+        ],
+      }),
+      Policies: [
+        {
+          PolicyName: 'ManagePlatformInfraIam',
+          PolicyDocument: Match.objectEquals({
+            Version: '2012-10-17',
+            Statement: [
+              {
+                Action: [
+                  'iam:CreateRole', 'iam:DeleteRole', 'iam:GetRole', 'iam:UpdateRole',
+                  'iam:UpdateRoleDescription', 'iam:UpdateAssumeRolePolicy', 'iam:PutRolePolicy',
+                  'iam:DeleteRolePolicy', 'iam:GetRolePolicy', 'iam:ListRolePolicies',
+                  'iam:ListAttachedRolePolicies', 'iam:TagRole', 'iam:UntagRole',
+                ],
+                Effect: 'Allow',
+                Resource: 'arn:aws:iam::111111111111:role/dev-*-github-*',
+              },
+              {
+                Action: [
+                  'iam:CreateOpenIDConnectProvider', 'iam:DeleteOpenIDConnectProvider',
+                  'iam:GetOpenIDConnectProvider', 'iam:UpdateOpenIDConnectProviderThumbprint',
+                  'iam:AddClientIDToOpenIDConnectProvider', 'iam:RemoveClientIDFromOpenIDConnectProvider',
+                  'iam:TagOpenIDConnectProvider', 'iam:UntagOpenIDConnectProvider',
+                ],
+                Effect: 'Allow',
+                Resource: 'arn:aws:iam::111111111111:oidc-provider/token.actions.githubusercontent.com',
+              },
+              {
+                Action: ['iam:GetRole', 'iam:GetRolePolicy', 'iam:ListRolePolicies', 'iam:ListAttachedRolePolicies'],
+                Effect: 'Allow',
+                Resource: [
+                  'arn:aws:iam::111111111111:role/dev-platform-infra-cfn-exec',
+                  'arn:aws:iam::111111111111:role/dev-platform-infra-cdk-deploy',
+                ],
+              },
+            ],
+          }),
+        },
+      ],
+    })
+  })
 })
