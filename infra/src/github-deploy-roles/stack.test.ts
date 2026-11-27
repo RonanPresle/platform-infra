@@ -177,9 +177,10 @@ describe('GithubDeployRolesStack', () => {
     synth([platformInfraDeploy]).hasResourceProperties('AWS::IAM::Role', {
       RoleName: 'dev-platform-infra-cfn-exec',
       ManagedPolicyArns: Match.absent(),
-      AssumeRolePolicyDocument: policyDoc([
-        { Action: 'sts:AssumeRole', Effect: 'Allow', Principal: { Service: 'cloudformation.amazonaws.com' } },
-      ]),
+      AssumeRolePolicyDocument: policyDoc([{
+        Action: 'sts:AssumeRole', Effect: 'Allow', Principal: { Service: 'cloudformation.amazonaws.com' },
+        Condition: { StringEquals: { 'aws:SourceAccount': '111111111111' } },
+      }]),
       Policies: inlinePolicy('ManagePlatformInfraIam', [
         stmt([
           'iam:CreateRole', 'iam:DeleteRole', 'iam:GetRole', 'iam:UpdateRole', 'iam:UpdateRoleDescription',

@@ -153,7 +153,10 @@ export class GithubDeployRolesStack extends Stack {
       new CfnOutput(this, `${role.roleName}-Arn`, { value: deployRole.roleArn })
     }
     if (roles.some((r) => r.trust === 'deploy' && r.scope === 'platform-infra')) {
-      addRole(platformInfraCfnExecRoleName(env), new ServicePrincipal('cloudformation.amazonaws.com'), {
+      const cfnPrincipal = new ServicePrincipal('cloudformation.amazonaws.com', {
+        conditions: { StringEquals: { 'aws:SourceAccount': account } },
+      })
+      addRole(platformInfraCfnExecRoleName(env), cfnPrincipal, {
         ManagePlatformInfraIam: cfnExecPolicy(account, env),
       })
       addRole(platformInfraCdkDeployRoleName(env), new AccountPrincipal(account), {
