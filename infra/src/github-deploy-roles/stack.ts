@@ -129,7 +129,13 @@ function inlinePolicies(
       roleArn(account, platformInfraCdkDeployRoleName(env)),
     )
   }
-  return assumeRolePolicy('AssumeCdkBootstrapRoles', roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-*`))
+  return assumeRolePolicy(
+    'AssumeCdkBootstrapRoles',
+    roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-deploy-role-${account}-${region}`),
+    roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-file-publishing-role-${account}-${region}`),
+    roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-image-publishing-role-${account}-${region}`),
+    roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-lookup-role-${account}-${region}`),
+  )
 }
 
 export class GithubDeployRolesStack extends Stack {
