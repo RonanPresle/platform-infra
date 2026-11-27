@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { accountSchema } from '../github-oidc-provider/config.ts'
+import { accountSchema, regionSchema } from '../github-oidc-provider/config.ts'
 
 const githubIdSchema = z.string().regex(/^\d+$/, 'expected a numeric GitHub id')
 
@@ -28,7 +28,7 @@ const roleSchema = z.discriminatedUnion('trust', [deployRoleSchema, diffRoleSche
 
 export const githubDeployRolesConfigSchema = z.strictObject({
   account: accountSchema,
-  region: z.string(),
+  region: regionSchema,
   roles: z.array(roleSchema),
 })
 

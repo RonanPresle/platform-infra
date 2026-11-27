@@ -97,6 +97,16 @@ describe('githubDeployRolesConfigSchema', () => {
   it('rejects a repo id that is not digits', () => {
     expect(parse({ repoId: 'hikers' }).success).toBe(false)
   })
+
+  it('rejects a region that is not an AWS region code', () => {
+    const result = githubDeployRolesConfigSchema.safeParse({
+      account: '111111111111',
+      region: 'Canada',
+      roles: [role],
+    })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.message).toBe('must be an AWS region code, e.g. ca-central-1')
+  })
 })
 
 describe('github deploy roles config files', () => {
