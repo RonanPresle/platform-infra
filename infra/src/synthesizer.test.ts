@@ -38,4 +38,10 @@ describe('platformSynthesizer', () => {
       'arn:${AWS::Partition}:iam::111111111111:role/dev-platform-infra-cdk-deploy',
     )
   })
+
+  it('uses the scoped cfn execution role by default', () => {
+    expect(synthArtifact().cloudFormationExecutionRoleArn).toBe(
+      'arn:${AWS::Partition}:iam::111111111111:role/dev-platform-infra-cfn-exec',
+    )
+  })
 })

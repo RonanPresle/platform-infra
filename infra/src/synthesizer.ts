@@ -1,6 +1,6 @@
 import { DefaultStackSynthesizer } from 'aws-cdk-lib'
 import type { Environment } from './config.ts'
-import { platformInfraCdkDeployRoleName } from './github-deploy-roles/stack.ts'
+import { platformInfraCdkDeployRoleName, platformInfraCfnExecRoleName } from './github-deploy-roles/stack.ts'
 
 export function parseBootstrapFlag(value: unknown): boolean {
   if (value === undefined || value === false || value === 'false') return false
@@ -11,5 +11,6 @@ export function parseBootstrapFlag(value: unknown): boolean {
 export function platformSynthesizer(env: Environment, _bootstrap = false): DefaultStackSynthesizer {
   return new DefaultStackSynthesizer({
     deployRoleArn: `arn:\${AWS::Partition}:iam::\${AWS::AccountId}:role/${platformInfraCdkDeployRoleName(env)}`,
+    cloudFormationExecutionRole: `arn:\${AWS::Partition}:iam::\${AWS::AccountId}:role/${platformInfraCfnExecRoleName(env)}`,
   })
 }
