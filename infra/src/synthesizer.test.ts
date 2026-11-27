@@ -1,5 +1,6 @@
+import { App, Stack } from 'aws-cdk-lib'
 import { describe, expect, it } from 'vitest'
-import { parseBootstrapFlag } from './synthesizer.ts'
+import { parseBootstrapFlag, platformSynthesizer } from './synthesizer.ts'
 
 describe('parseBootstrapFlag', () => {
   it('returns false when undefined', () => {
@@ -19,5 +20,22 @@ describe('parseBootstrapFlag', () => {
   it('throws on invalid values', () => {
     expect(() => parseBootstrapFlag('yes')).toThrow('Invalid bootstrap flag "yes": expected true or false')
     expect(() => parseBootstrapFlag(1)).toThrow('Invalid bootstrap flag "1": expected true or false')
+  })
+})
+
+function synthArtifact(bootstrap?: boolean) {
+  const app = new App()
+  const stack = new Stack(app, 'test', {
+    env: { account: '111111111111', region: 'ca-central-1' },
+    synthesizer: platformSynthesizer('dev', bootstrap),
+  })
+  return app.synth().getStackArtifact(stack.artifactId)
+}
+
+describe('platformSynthesizer', () => {
+  it('uses the scoped cdk deploy role by default', () => {
+    expect(synthArtifact().assumeRoleArn).toBe(
+      'arn:${AWS::Partition}:iam::111111111111:role/dev-platform-infra-cdk-deploy',
+    )
   })
 })
