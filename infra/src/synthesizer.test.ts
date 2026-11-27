@@ -44,4 +44,14 @@ describe('platformSynthesizer', () => {
       'arn:${AWS::Partition}:iam::111111111111:role/dev-platform-infra-cfn-exec',
     )
   })
+
+  it('uses the default cdk bootstrap roles when bootstrap is true', () => {
+    const artifact = synthArtifact(true)
+    expect(artifact.assumeRoleArn).toBe(
+      'arn:${AWS::Partition}:iam::111111111111:role/cdk-hnb659fds-deploy-role-111111111111-ca-central-1',
+    )
+    expect(artifact.cloudFormationExecutionRoleArn).toBe(
+      'arn:${AWS::Partition}:iam::111111111111:role/cdk-hnb659fds-cfn-exec-role-111111111111-ca-central-1',
+    )
+  })
 })

@@ -8,7 +8,8 @@ export function parseBootstrapFlag(value: unknown): boolean {
   throw new Error(`Invalid bootstrap flag "${String(value)}": expected true or false`)
 }
 
-export function platformSynthesizer(env: Environment, _bootstrap = false): DefaultStackSynthesizer {
+export function platformSynthesizer(env: Environment, bootstrap = false): DefaultStackSynthesizer {
+  if (bootstrap) return new DefaultStackSynthesizer()
   return new DefaultStackSynthesizer({
     deployRoleArn: `arn:\${AWS::Partition}:iam::\${AWS::AccountId}:role/${platformInfraCdkDeployRoleName(env)}`,
     cloudFormationExecutionRole: `arn:\${AWS::Partition}:iam::\${AWS::AccountId}:role/${platformInfraCfnExecRoleName(env)}`,
