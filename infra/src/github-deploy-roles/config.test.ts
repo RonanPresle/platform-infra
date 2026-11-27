@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config.ts'
@@ -133,5 +136,23 @@ describe('github deploy roles config files', () => {
     const dir = fileURLToPath(new URL('../../config/github-deploy-roles', import.meta.url))
     const config = loadConfig('dev', dir, githubDeployRolesConfigSchema)
     expect(config).toEqual({ account: '288497659558', region: 'ca-central-1', roles: [role, platformInfraDeployRole, diffRole, hikersDiffRole], env: 'dev' })
+  })
+
+  it('fails config loading with the duplicate roleName error message', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'platform-deploy-roles-config-'))
+    try {
+      const config = {
+        account: '111111111111',
+        region: 'ca-central-1',
+        roles: [role, { ...diffRole, roleName: role.roleName }],
+      }
+      writeFileSync(join(dir, 'config.json5'), JSON.stringify(config))
+      writeFileSync(join(dir, 'config.dev.json5'), '{}')
+      expect(() => loadConfig('dev', dir, githubDeployRolesConfigSchema)).toThrow(
+        'Invalid config field "roles.1.roleName": duplicate roleName "dev-hikers-github-deploy"',
+      )
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

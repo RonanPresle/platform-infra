@@ -31,10 +31,11 @@ export const githubDeployRolesConfigSchema = z.strictObject({
   region: regionSchema,
   roles: z.array(roleSchema).superRefine((roles, ctx) => {
     const seen = new Set<string>()
-    for (const role of roles) {
+    for (const [index, role] of roles.entries()) {
       if (seen.has(role.roleName)) {
         ctx.addIssue({
           code: 'custom',
+          path: [index, 'roleName'],
           message: `duplicate roleName "${role.roleName}"`,
         })
       } else {
