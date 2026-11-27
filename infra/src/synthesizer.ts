@@ -1,4 +1,5 @@
 export function parseBootstrapFlag(value: unknown): boolean {
+  if (value === undefined) return false
   if (value === true || value === 'true') return true
-  return false
+  throw new Error(`Invalid bootstrap flag "${String(value)}": expected true or false`)
 }

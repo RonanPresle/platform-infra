@@ -10,4 +10,9 @@ describe('parseBootstrapFlag', () => {
     expect(parseBootstrapFlag(true)).toBe(true)
     expect(parseBootstrapFlag('true')).toBe(true)
   })
+
+  it('throws on invalid values', () => {
+    expect(() => parseBootstrapFlag('yes')).toThrow('Invalid bootstrap flag "yes": expected true or false')
+    expect(() => parseBootstrapFlag(1)).toThrow('Invalid bootstrap flag "1": expected true or false')
+  })
 })
