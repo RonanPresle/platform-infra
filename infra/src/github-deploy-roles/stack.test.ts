@@ -24,6 +24,17 @@ const platformInfraDiff: GithubDeployRole = {
   roleName: 'dev-platform-infra-github-diff',
 }
 
+const platformInfraDeploy: GithubDeployRole = {
+  ...platformInfraDiff, trust: 'deploy', scope: 'platform-infra',
+  environment: 'dev', ref: 'refs/heads/main', roleName: 'dev-platform-infra-github-deploy',
+}
+
+const roleArn = (name: string) => `arn:aws:iam::111111111111:role/${name}`
+const policyDoc = (Statement: unknown[]) => Match.objectEquals({ Version: '2012-10-17', Statement })
+const inlinePolicy = (PolicyName: string, Statement: unknown[]) => [{ PolicyName, PolicyDocument: policyDoc(Statement) }]
+const stmt = (Action: string | string[], Resource: string | string[], Condition?: Record<string, unknown>) =>
+  ({ Action, Effect: 'Allow', Resource, ...(Condition ? { Condition } : {}) })
+
 function synth(roles: GithubDeployRole[] = [hikers]): Template {
   const config = { account: '111111111111', region: 'ca-central-1', roles, env: 'dev' as const }
   return Template.fromStack(new GithubDeployRolesStack(new App(), 'test', { config }))
@@ -145,6 +156,86 @@ describe('GithubDeployRolesStack', () => {
   it('outputs the diff role arn', () => {
     synth([platformInfraDiff]).hasOutput('devplatforminfragithubdiffArn', {
       Value: { 'Fn::GetAtt': [Match.stringLikeRegexp('^devplatforminfragithubdiff'), 'Arn'] },
+    })
+  })
+
+  it('restricts platform-infra deploy role to file publishing, lookup, and scoped cdk deploy roles', () => {
+    synth([platformInfraDeploy]).hasResourceProperties('AWS::IAM::Role', {
+      RoleName: 'dev-platform-infra-github-deploy',
+      ManagedPolicyArns: Match.absent(),
+      Policies: inlinePolicy('AssumeScopedCdkRoles', [
+        stmt('sts:AssumeRole', [
+          roleArn('cdk-hnb659fds-file-publishing-role-111111111111-ca-central-1'),
+          roleArn('cdk-hnb659fds-lookup-role-111111111111-ca-central-1'),
+          roleArn('dev-platform-infra-cdk-deploy'),
+        ]),
+      ]),
+    })
+  })
+
+  it('creates a scoped cloudformation execution role for platform-infra', () => {
+    synth([platformInfraDeploy]).hasResourceProperties('AWS::IAM::Role', {
+      RoleName: 'dev-platform-infra-cfn-exec',
+      ManagedPolicyArns: Match.absent(),
+      AssumeRolePolicyDocument: policyDoc([{
+        Action: 'sts:AssumeRole', Effect: 'Allow', Principal: { Service: 'cloudformation.amazonaws.com' },
+        Condition: { StringEquals: { 'aws:SourceAccount': '111111111111' } },
+      }]),
+      Policies: inlinePolicy('ManagePlatformInfraIam', [
+        stmt([
+          'iam:CreateRole', 'iam:DeleteRole', 'iam:GetRole', 'iam:UpdateRole', 'iam:UpdateRoleDescription',
+          'iam:UpdateAssumeRolePolicy', 'iam:PutRolePolicy', 'iam:DeleteRolePolicy', 'iam:GetRolePolicy',
+          'iam:ListRolePolicies', 'iam:ListAttachedRolePolicies', 'iam:TagRole', 'iam:UntagRole',
+        ], roleArn('dev-*-github-*')),
+        stmt([
+          'iam:CreateOpenIDConnectProvider', 'iam:DeleteOpenIDConnectProvider', 'iam:GetOpenIDConnectProvider',
+          'iam:UpdateOpenIDConnectProviderThumbprint', 'iam:AddClientIDToOpenIDConnectProvider',
+          'iam:RemoveClientIDFromOpenIDConnectProvider', 'iam:TagOpenIDConnectProvider', 'iam:UntagOpenIDConnectProvider',
+        ], 'arn:aws:iam::111111111111:oidc-provider/token.actions.githubusercontent.com'),
+        stmt(
+          ['iam:GetRole', 'iam:GetRolePolicy', 'iam:ListRolePolicies', 'iam:ListAttachedRolePolicies'],
+          [roleArn('dev-platform-infra-cfn-exec'), roleArn('dev-platform-infra-cdk-deploy')],
+        ),
+      ]),
+    })
+  })
+
+  it('outputs the cfn execution role arn', () => {
+    synth([platformInfraDeploy]).hasOutput('devplatforminfracfnexecArn', {
+      Value: { 'Fn::GetAtt': [Match.stringLikeRegexp('^devplatforminfracfnexec'), 'Arn'] },
+    })
+  })
+
+  it('creates a scoped cdk deploy role for platform-infra', () => {
+    synth([platformInfraDeploy]).hasResourceProperties('AWS::IAM::Role', {
+      RoleName: 'dev-platform-infra-cdk-deploy',
+      ManagedPolicyArns: Match.absent(),
+      AssumeRolePolicyDocument: policyDoc([{
+        Action: 'sts:AssumeRole', Effect: 'Allow',
+        Principal: { AWS: { 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, ':iam::111111111111:root']] } },
+      }]),
+      Policies: inlinePolicy('DeployPlatformInfraStacks', [
+        stmt([
+          'cloudformation:CreateChangeSet', 'cloudformation:DeleteChangeSet', 'cloudformation:DeleteStack',
+          'cloudformation:DescribeChangeSet', 'cloudformation:DescribeStackEvents', 'cloudformation:DescribeStackResources',
+          'cloudformation:DescribeStacks', 'cloudformation:ExecuteChangeSet', 'cloudformation:GetTemplate',
+          'cloudformation:ListStackResources',
+        ], 'arn:aws:cloudformation:ca-central-1:111111111111:stack/dev-shared-*/*'),
+        stmt('iam:PassRole', roleArn('dev-platform-infra-cfn-exec'), {
+          StringEquals: { 'iam:PassedToService': 'cloudformation.amazonaws.com' },
+        }),
+        stmt('ssm:GetParameter', 'arn:aws:ssm:ca-central-1:111111111111:parameter/cdk-bootstrap/hnb659fds/version'),
+        stmt(['s3:GetObject*', 's3:GetBucket*', 's3:List*'], [
+          'arn:aws:s3:::cdk-hnb659fds-assets-111111111111-ca-central-1',
+          'arn:aws:s3:::cdk-hnb659fds-assets-111111111111-ca-central-1/*',
+        ]),
+      ]),
+    })
+  })
+
+  it('outputs the cdk deploy role arn', () => {
+    synth([platformInfraDeploy]).hasOutput('devplatforminfracdkdeployArn', {
+      Value: { 'Fn::GetAtt': [Match.stringLikeRegexp('^devplatforminfracdkdeploy'), 'Arn'] },
     })
   })
 })

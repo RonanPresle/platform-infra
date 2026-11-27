@@ -38,6 +38,11 @@ const hikersDiffRole = {
   roleName: 'dev-hikers-github-diff',
 }
 
+const platformInfraDeployRole = {
+  ...diffRole, trust: 'deploy', scope: 'platform-infra',
+  environment: 'dev', ref: 'refs/heads/main', roleName: 'dev-platform-infra-github-deploy',
+}
+
 function parseRole(candidate: Record<string, string>) {
   return githubDeployRolesConfigSchema.safeParse({
     account: '111111111111',
@@ -72,6 +77,14 @@ describe('githubDeployRolesConfigSchema', () => {
     expect(parseRole({ ...role, trust: 'push' }).success).toBe(false)
   })
 
+  it('accepts a deploy role with platform-infra scope', () => {
+    expect(parseRole({ ...role, scope: 'platform-infra' }).success).toBe(true)
+  })
+
+  it('rejects an unknown scope on a deploy role', () => {
+    expect(parseRole({ ...role, scope: 'other' }).success).toBe(false)
+  })
+
   it('rejects a deploy role without ref', () => {
     const { ref: _ref, ...withoutRef } = role
     expect(parseRole(withoutRef).success).toBe(false)
@@ -90,6 +103,6 @@ describe('github deploy roles config files', () => {
   it('loads the real dev config', () => {
     const dir = fileURLToPath(new URL('../../config/github-deploy-roles', import.meta.url))
     const config = loadConfig('dev', dir, githubDeployRolesConfigSchema)
-    expect(config).toEqual({ account: '288497659558', region: 'ca-central-1', roles: [role, diffRole, hikersDiffRole], env: 'dev' })
+    expect(config).toEqual({ account: '288497659558', region: 'ca-central-1', roles: [role, platformInfraDeployRole, diffRole, hikersDiffRole], env: 'dev' })
   })
 })
