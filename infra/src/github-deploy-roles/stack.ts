@@ -101,10 +101,12 @@ function cdkDeployPolicy(account: string, region: string, env: Environment): Pol
   })
 }
 
-function assumeRolePolicy(sid: string | undefined, ...resources: string[]): PolicyDocument {
-  return new PolicyDocument({
-    statements: [new PolicyStatement({ sid, actions: ['sts:AssumeRole'], resources })],
-  })
+function assumeRolePolicy(sid: string, ...resources: string[]): Record<string, PolicyDocument> {
+  return {
+    [sid]: new PolicyDocument({
+      statements: [new PolicyStatement({ sid, actions: ['sts:AssumeRole'], resources })],
+    }),
+  }
 }
 
 function inlinePolicies(
@@ -115,21 +117,17 @@ function inlinePolicies(
 ): Record<string, PolicyDocument> {
   if (role.trust === 'diff') {
     const lookupRole = `arn:aws:iam::${account}:role/cdk-hnb659fds-lookup-role-${account}-${region}`
-    return { AssumeCdkLookupRole: assumeRolePolicy('AssumeCdkLookupRole', lookupRole) }
+    return assumeRolePolicy('AssumeCdkLookupRole', lookupRole)
   }
   if (role.scope === 'platform-infra') {
-    return {
-      AssumeScopedCdkRoles: assumeRolePolicy(
-        undefined,
-        roleArn(account, `cdk-hnb659fds-file-publishing-role-${account}-${region}`),
-        roleArn(account, `cdk-hnb659fds-lookup-role-${account}-${region}`),
-        roleArn(account, platformInfraCdkDeployRoleName(env)),
-      ),
-    }
+    return assumeRolePolicy(
+      'AssumeScopedCdkRoles',
+      roleArn(account, `cdk-hnb659fds-file-publishing-role-${account}-${region}`),
+      roleArn(account, `cdk-hnb659fds-lookup-role-${account}-${region}`),
+      roleArn(account, platformInfraCdkDeployRoleName(env)),
+    )
   }
-  return {
-    AssumeCdkBootstrapRoles: assumeRolePolicy('AssumeCdkBootstrapRoles', `arn:aws:iam::${account}:role/cdk-hnb659fds-*`),
-  }
+  return assumeRolePolicy('AssumeCdkBootstrapRoles', `arn:aws:iam::${account}:role/cdk-hnb659fds-*`)
 }
 
 export class GithubDeployRolesStack extends Stack {
