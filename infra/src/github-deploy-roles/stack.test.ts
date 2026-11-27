@@ -206,6 +206,7 @@ describe('GithubDeployRolesStack', () => {
           ['iam:GetRole', 'iam:GetRolePolicy', 'iam:ListRolePolicies', 'iam:ListAttachedRolePolicies'],
           [roleArn('dev-platform-infra-cfn-exec'), roleArn('dev-platform-infra-cdk-deploy')],
         ),
+        stmt('ssm:GetParameters', 'arn:aws:ssm:ca-central-1:111111111111:parameter/cdk-bootstrap/hnb659fds/version'),
       ]),
     })
   })

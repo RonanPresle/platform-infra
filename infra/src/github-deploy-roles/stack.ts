@@ -62,10 +62,12 @@ export const platformInfraCdkDeployRoleName = (env: Environment): string => `${e
 const roleArn = (account: string, name: string) => `arn:aws:iam::${account}:role/${name}`
 const bootstrapRoleArn = (account: string, region: string, role: string) =>
   roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-${role}-role-${account}-${region}`)
+const bootstrapVersionParamArn = (account: string, region: string) =>
+  `arn:aws:ssm:${region}:${account}:parameter/cdk-bootstrap/${CDK_BOOTSTRAP_QUALIFIER}/version`
 const allow = (actions: string[], resources: string[], conditions?: Record<string, unknown>) =>
   new PolicyStatement({ actions, resources, conditions })
 
-function cfnExecPolicy(account: string, env: Environment): PolicyDocument {
+function cfnExecPolicy(account: string, region: string, env: Environment): PolicyDocument {
   return new PolicyDocument({
     statements: [
       allow([
@@ -82,6 +84,7 @@ function cfnExecPolicy(account: string, env: Environment): PolicyDocument {
         ['iam:GetRole', 'iam:GetRolePolicy', 'iam:ListRolePolicies', 'iam:ListAttachedRolePolicies'],
         [roleArn(account, platformInfraCfnExecRoleName(env)), roleArn(account, platformInfraCdkDeployRoleName(env))],
       ),
+      allow(['ssm:GetParameters'], [bootstrapVersionParamArn(account, region)]),
     ],
   })
 }
@@ -99,7 +102,7 @@ function cdkDeployPolicy(account: string, region: string, env: Environment): Pol
       allow(['iam:PassRole'], [roleArn(account, platformInfraCfnExecRoleName(env))], {
         StringEquals: { 'iam:PassedToService': 'cloudformation.amazonaws.com' },
       }),
-      allow(['ssm:GetParameter'], [`arn:aws:ssm:${region}:${account}:parameter/cdk-bootstrap/${CDK_BOOTSTRAP_QUALIFIER}/version`]),
+      allow(['ssm:GetParameter'], [bootstrapVersionParamArn(account, region)]),
       allow(['s3:GetObject*', 's3:GetBucket*', 's3:List*'], [assets, `${assets}/*`]),
     ],
   })
@@ -157,7 +160,7 @@ export class GithubDeployRolesStack extends Stack {
     }
     if (roles.some((r) => r.trust === 'deploy' && r.scope === 'platform-infra')) {
       const cfnPrincipal = new ServicePrincipal('cloudformation.amazonaws.com', { conditions: { StringEquals: { 'aws:SourceAccount': account } } })
-      addRole(platformInfraCfnExecRoleName(env), cfnPrincipal, { ManagePlatformInfraIam: cfnExecPolicy(account, env) })
+      addRole(platformInfraCfnExecRoleName(env), cfnPrincipal, { ManagePlatformInfraIam: cfnExecPolicy(account, region, env) })
       addRole(platformInfraCdkDeployRoleName(env), new AccountPrincipal(account), { DeployPlatformInfraStacks: cdkDeployPolicy(account, region, env) })
     }
   }
