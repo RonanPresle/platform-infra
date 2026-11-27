@@ -60,6 +60,8 @@ export const platformInfraCfnExecRoleName = (env: Environment): string => `${env
 export const platformInfraCdkDeployRoleName = (env: Environment): string => `${env}-platform-infra-cdk-deploy`
 
 const roleArn = (account: string, name: string) => `arn:aws:iam::${account}:role/${name}`
+const bootstrapRoleArn = (account: string, region: string, role: string) =>
+  roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-${role}-role-${account}-${region}`)
 const allow = (actions: string[], resources: string[], conditions?: Record<string, unknown>) =>
   new PolicyStatement({ actions, resources, conditions })
 
@@ -118,23 +120,22 @@ function inlinePolicies(
   env: Environment,
 ): Record<string, PolicyDocument> {
   if (role.trust === 'diff') {
-    const lookupRole = roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-lookup-role-${account}-${region}`)
-    return assumeRolePolicy('AssumeCdkLookupRole', lookupRole)
+    return assumeRolePolicy('AssumeCdkLookupRole', bootstrapRoleArn(account, region, 'lookup'))
   }
   if (role.scope === 'platform-infra') {
     return assumeRolePolicy(
       'AssumeScopedCdkRoles',
-      roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-file-publishing-role-${account}-${region}`),
-      roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-lookup-role-${account}-${region}`),
+      bootstrapRoleArn(account, region, 'file-publishing'),
+      bootstrapRoleArn(account, region, 'lookup'),
       roleArn(account, platformInfraCdkDeployRoleName(env)),
     )
   }
   return assumeRolePolicy(
     'AssumeCdkBootstrapRoles',
-    roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-deploy-role-${account}-${region}`),
-    roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-file-publishing-role-${account}-${region}`),
-    roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-image-publishing-role-${account}-${region}`),
-    roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-lookup-role-${account}-${region}`),
+    bootstrapRoleArn(account, region, 'deploy'),
+    bootstrapRoleArn(account, region, 'file-publishing'),
+    bootstrapRoleArn(account, region, 'image-publishing'),
+    bootstrapRoleArn(account, region, 'lookup'),
   )
 }
 
