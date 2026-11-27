@@ -67,7 +67,7 @@ describe('GithubDeployRolesStack', () => {
     })
   })
 
-  it('only allows assuming the cdk bootstrap roles', () => {
+  it('only allows assuming the region-scoped cdk bootstrap roles', () => {
     synth().hasResourceProperties('AWS::IAM::Role', {
       ManagedPolicyArns: Match.absent(),
       Policies: [
@@ -80,7 +80,12 @@ describe('GithubDeployRolesStack', () => {
                 Sid: 'AssumeCdkBootstrapRoles',
                 Action: 'sts:AssumeRole',
                 Effect: 'Allow',
-                Resource: 'arn:aws:iam::111111111111:role/cdk-hnb659fds-*',
+                Resource: [
+                  roleArn('cdk-hnb659fds-deploy-role-111111111111-ca-central-1'),
+                  roleArn('cdk-hnb659fds-file-publishing-role-111111111111-ca-central-1'),
+                  roleArn('cdk-hnb659fds-image-publishing-role-111111111111-ca-central-1'),
+                  roleArn('cdk-hnb659fds-lookup-role-111111111111-ca-central-1'),
+                ],
               },
             ],
           }),
