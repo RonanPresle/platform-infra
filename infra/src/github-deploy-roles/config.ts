@@ -29,7 +29,16 @@ const roleSchema = z.discriminatedUnion('trust', [deployRoleSchema, diffRoleSche
 export const githubDeployRolesConfigSchema = z.strictObject({
   account: accountSchema,
   region: regionSchema,
-  roles: z.array(roleSchema),
+  roles: z.array(roleSchema).superRefine((roles, ctx) => {
+    const seen = new Set<string>()
+    for (const role of roles) {
+      if (seen.has(role.roleName)) {
+        ctx.addIssue({ code: 'custom' })
+      } else {
+        seen.add(role.roleName)
+      }
+    }
+  }),
 })
 
 export type GithubDeployRolesConfig = z.infer<typeof githubDeployRolesConfigSchema>

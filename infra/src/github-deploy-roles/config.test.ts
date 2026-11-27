@@ -107,6 +107,15 @@ describe('githubDeployRolesConfigSchema', () => {
     expect(result.success).toBe(false)
     expect(result.error?.issues[0]?.message).toBe('must be an AWS region code, e.g. ca-central-1')
   })
+
+  it('rejects duplicate roleName entries of the same trust', () => {
+    const result = githubDeployRolesConfigSchema.safeParse({
+      account: '111111111111',
+      region: 'ca-central-1',
+      roles: [role, { ...role, repo: 'other', repoId: '9999999' }],
+    })
+    expect(result.success).toBe(false)
+  })
 })
 
 describe('github deploy roles config files', () => {
