@@ -67,7 +67,8 @@ the project's GitHub workflow.
    ```
 
 3. Set the repo's OIDC subject template (see [Trust model](#trust-model)).
-4. Run `cdk diff`, then `cdk deploy` of `<env>-shared-github-deploy-roles` as above.
+4. Merge to `main`: CD shows the diff and deploys to `dev` once approved (see
+   [CD](#cd)).
 
 `trust` is either `'deploy'` (above) or `'diff'`. A `diff` role has no
 `environment` nor `ref`:
@@ -129,6 +130,27 @@ Moving `rpsi-common` callers off `@main` (e.g. `@v1`) requires updating
 - `cdk-diff`: assumes `dev-platform-infra-github-diff` via OIDC and diffs the
   synthesized `infra/cdk.out`, posting the result as a sticky PR comment (fork
   and Dependabot PRs are skipped).
+
+## CD
+
+`.github/workflows/cd.yml` runs on every push to `main` and calls the
+`rpsi-common` reusable CD workflow (`app: platform-infra`, `env: dev`). Runs
+queue in trigger order (`concurrency: cd-dev`, `cancel-in-progress: false`):
+
+1. `build`: installs dependencies, runs `.github/actions/ci` and
+   `.github/actions/build` (`cdk synth -c env=dev`), and uploads
+   `infra/cdk.out`.
+2. `diff`: assumes `dev-platform-infra-github-diff` via OIDC and writes
+   `cdk diff` of the synthesized `infra/cdk.out` to the workflow run summary.
+3. Approval: pauses on the `dev` GitHub Environment until a required reviewer
+   approves the deploy after inspecting the diff.
+4. `deploy`: assumes `dev-platform-infra-github-deploy` via OIDC and runs
+   `.github/actions/deploy` (`cdk deploy --all --app cdk.out`) against both
+   stacks using the scoped synthesizer (`dev-platform-infra-cdk-deploy` and
+   `dev-platform-infra-cfn-exec`).
+
+The `dev` GitHub Environment is configured with a required reviewer and a
+deployment branch policy restricted to `main`.
 
 ## Add a prod role
 

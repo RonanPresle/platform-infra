@@ -1,0 +1,23 @@
+name: CD
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Queue whole runs in trigger order; never cancel one mid-flight.
+concurrency:
+  group: cd-dev
+  cancel-in-progress: false
+
+jobs:
+  cd:
+    permissions:
+      contents: read
+      id-token: write
+    uses: RonanPresle/rpsi-common/.github/workflows/cd.yml@main
+    with:
+      app: platform-infra
+      env: dev

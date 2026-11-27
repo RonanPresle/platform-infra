@@ -1,0 +1,20 @@
+name: Deploy
+description: Deploy all stacks from the synthesized CDK app in <cdk-directory>/cdk.out.
+
+inputs:
+  app:
+    description: App name.
+    required: true
+  env:
+    description: Target environment.
+    required: true
+  cdk-directory:
+    description: CDK app directory, relative to the repo root.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - run: pnpm exec cdk deploy --all --app cdk.out --require-approval never
+      shell: bash
+      working-directory: ${{ inputs.cdk-directory }}
