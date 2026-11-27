@@ -16,6 +16,8 @@ import type { GithubDeployRole, GithubDeployRolesConfig } from './config.ts'
 const GITHUB_OIDC_HOST = 'token.actions.githubusercontent.com'
 const COMMON_WORKFLOWS_PATH = 'RonanPresle/rpsi-common/.github/workflows'
 const COMMON_WORKFLOWS_REF = 'refs/heads/main'
+// Default qualifier used by AWS CDK bootstrap stacks when none is customized.
+const CDK_BOOTSTRAP_QUALIFIER = 'hnb659fds'
 
 function commonWorkflowRef(workflow: string): string {
   return `job_workflow_ref:${COMMON_WORKFLOWS_PATH}/${workflow}@${COMMON_WORKFLOWS_REF}`
@@ -83,7 +85,7 @@ function cfnExecPolicy(account: string, env: Environment): PolicyDocument {
 }
 
 function cdkDeployPolicy(account: string, region: string, env: Environment): PolicyDocument {
-  const assets = `arn:aws:s3:::cdk-hnb659fds-assets-${account}-${region}`
+  const assets = `arn:aws:s3:::cdk-${CDK_BOOTSTRAP_QUALIFIER}-assets-${account}-${region}`
   return new PolicyDocument({
     statements: [
       allow([
@@ -95,16 +97,18 @@ function cdkDeployPolicy(account: string, region: string, env: Environment): Pol
       allow(['iam:PassRole'], [roleArn(account, platformInfraCfnExecRoleName(env))], {
         StringEquals: { 'iam:PassedToService': 'cloudformation.amazonaws.com' },
       }),
-      allow(['ssm:GetParameter'], [`arn:aws:ssm:${region}:${account}:parameter/cdk-bootstrap/hnb659fds/version`]),
+      allow(['ssm:GetParameter'], [`arn:aws:ssm:${region}:${account}:parameter/cdk-bootstrap/${CDK_BOOTSTRAP_QUALIFIER}/version`]),
       allow(['s3:GetObject*', 's3:GetBucket*', 's3:List*'], [assets, `${assets}/*`]),
     ],
   })
 }
 
-function assumeRolePolicy(...resources: string[]): PolicyDocument {
-  return new PolicyDocument({
-    statements: [new PolicyStatement({ actions: ['sts:AssumeRole'], resources })],
-  })
+function assumeRolePolicy(sid: string, ...resources: string[]): Record<string, PolicyDocument> {
+  return {
+    [sid]: new PolicyDocument({
+      statements: [new PolicyStatement({ sid, actions: ['sts:AssumeRole'], resources })],
+    }),
+  }
 }
 
 function inlinePolicies(
@@ -114,21 +118,18 @@ function inlinePolicies(
   env: Environment,
 ): Record<string, PolicyDocument> {
   if (role.trust === 'diff') {
-    const lookupRole = `arn:aws:iam::${account}:role/cdk-hnb659fds-lookup-role-${account}-${region}`
-    return { AssumeCdkLookupRole: assumeRolePolicy(lookupRole) }
+    const lookupRole = roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-lookup-role-${account}-${region}`)
+    return assumeRolePolicy('AssumeCdkLookupRole', lookupRole)
   }
   if (role.scope === 'platform-infra') {
-    return {
-      AssumeScopedCdkRoles: assumeRolePolicy(
-        roleArn(account, `cdk-hnb659fds-file-publishing-role-${account}-${region}`),
-        roleArn(account, `cdk-hnb659fds-lookup-role-${account}-${region}`),
-        roleArn(account, platformInfraCdkDeployRoleName(env)),
-      ),
-    }
+    return assumeRolePolicy(
+      'AssumeScopedCdkRoles',
+      roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-file-publishing-role-${account}-${region}`),
+      roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-lookup-role-${account}-${region}`),
+      roleArn(account, platformInfraCdkDeployRoleName(env)),
+    )
   }
-  return {
-    AssumeCdkBootstrapRoles: assumeRolePolicy(`arn:aws:iam::${account}:role/cdk-hnb659fds-*`),
-  }
+  return assumeRolePolicy('AssumeCdkBootstrapRoles', roleArn(account, `cdk-${CDK_BOOTSTRAP_QUALIFIER}-*`))
 }
 
 export class GithubDeployRolesStack extends Stack {

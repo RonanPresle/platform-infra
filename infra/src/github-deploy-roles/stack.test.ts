@@ -77,6 +77,7 @@ describe('GithubDeployRolesStack', () => {
             Version: '2012-10-17',
             Statement: [
               {
+                Sid: 'AssumeCdkBootstrapRoles',
                 Action: 'sts:AssumeRole',
                 Effect: 'Allow',
                 Resource: 'arn:aws:iam::111111111111:role/cdk-hnb659fds-*',
@@ -141,6 +142,7 @@ describe('GithubDeployRolesStack', () => {
             Version: '2012-10-17',
             Statement: [
               {
+                Sid: 'AssumeCdkLookupRole',
                 Action: 'sts:AssumeRole',
                 Effect: 'Allow',
                 Resource:
@@ -164,11 +166,14 @@ describe('GithubDeployRolesStack', () => {
       RoleName: 'dev-platform-infra-github-deploy',
       ManagedPolicyArns: Match.absent(),
       Policies: inlinePolicy('AssumeScopedCdkRoles', [
-        stmt('sts:AssumeRole', [
-          roleArn('cdk-hnb659fds-file-publishing-role-111111111111-ca-central-1'),
-          roleArn('cdk-hnb659fds-lookup-role-111111111111-ca-central-1'),
-          roleArn('dev-platform-infra-cdk-deploy'),
-        ]),
+        {
+          Sid: 'AssumeScopedCdkRoles',
+          ...stmt('sts:AssumeRole', [
+            roleArn('cdk-hnb659fds-file-publishing-role-111111111111-ca-central-1'),
+            roleArn('cdk-hnb659fds-lookup-role-111111111111-ca-central-1'),
+            roleArn('dev-platform-infra-cdk-deploy'),
+          ]),
+        },
       ]),
     })
   })
