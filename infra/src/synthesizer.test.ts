@@ -6,6 +6,11 @@ describe('parseBootstrapFlag', () => {
     expect(parseBootstrapFlag(undefined)).toBe(false)
   })
 
+  it('returns false for false and "false"', () => {
+    expect(parseBootstrapFlag(false)).toBe(false)
+    expect(parseBootstrapFlag('false')).toBe(false)
+  })
+
   it('returns true for true and "true"', () => {
     expect(parseBootstrapFlag(true)).toBe(true)
     expect(parseBootstrapFlag('true')).toBe(true)
