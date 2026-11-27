@@ -45,6 +45,12 @@ describe('platformSynthesizer', () => {
     )
   })
 
+  it('keeps the default cdk lookup role', () => {
+    expect(synthArtifact().lookupRole?.arn).toBe(
+      'arn:${AWS::Partition}:iam::111111111111:role/cdk-hnb659fds-lookup-role-111111111111-ca-central-1',
+    )
+  })
+
   it('uses the default cdk bootstrap roles when bootstrap is true', () => {
     const artifact = synthArtifact(true)
     expect(artifact.assumeRoleArn).toBe(
