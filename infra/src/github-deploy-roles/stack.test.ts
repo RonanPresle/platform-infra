@@ -142,6 +142,7 @@ describe('GithubDeployRolesStack', () => {
             Version: '2012-10-17',
             Statement: [
               {
+                Sid: 'AssumeCdkLookupRole',
                 Action: 'sts:AssumeRole',
                 Effect: 'Allow',
                 Resource:

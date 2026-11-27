@@ -115,7 +115,7 @@ function inlinePolicies(
 ): Record<string, PolicyDocument> {
   if (role.trust === 'diff') {
     const lookupRole = `arn:aws:iam::${account}:role/cdk-hnb659fds-lookup-role-${account}-${region}`
-    return { AssumeCdkLookupRole: assumeRolePolicy(undefined, lookupRole) }
+    return { AssumeCdkLookupRole: assumeRolePolicy('AssumeCdkLookupRole', lookupRole) }
   }
   if (role.scope === 'platform-infra') {
     return {
