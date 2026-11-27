@@ -145,22 +145,12 @@ export class GithubDeployRolesStack extends Stack {
       new CfnOutput(this, `${roleName}-Arn`, { value: created.roleArn })
     }
     for (const role of roles) {
-      addRole(
-        role.roleName,
-        new WebIdentityPrincipal(provider.oidcProviderArn, subjectConditions(role)),
-        inlinePolicies(role, account, region, env),
-      )
+      addRole(role.roleName, new WebIdentityPrincipal(provider.oidcProviderArn, subjectConditions(role)), inlinePolicies(role, account, region, env))
     }
     if (roles.some((r) => r.trust === 'deploy' && r.scope === 'platform-infra')) {
-      const cfnPrincipal = new ServicePrincipal('cloudformation.amazonaws.com', {
-        conditions: { StringEquals: { 'aws:SourceAccount': account } },
-      })
-      addRole(platformInfraCfnExecRoleName(env), cfnPrincipal, {
-        ManagePlatformInfraIam: cfnExecPolicy(account, env),
-      })
-      addRole(platformInfraCdkDeployRoleName(env), new AccountPrincipal(account), {
-        DeployPlatformInfraStacks: cdkDeployPolicy(account, region, env),
-      })
+      const cfnPrincipal = new ServicePrincipal('cloudformation.amazonaws.com', { conditions: { StringEquals: { 'aws:SourceAccount': account } } })
+      addRole(platformInfraCfnExecRoleName(env), cfnPrincipal, { ManagePlatformInfraIam: cfnExecPolicy(account, env) })
+      addRole(platformInfraCdkDeployRoleName(env), new AccountPrincipal(account), { DeployPlatformInfraStacks: cdkDeployPolicy(account, region, env) })
     }
   }
 }
