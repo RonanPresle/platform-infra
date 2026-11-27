@@ -145,12 +145,11 @@ export class GithubDeployRolesStack extends Stack {
       new CfnOutput(this, `${roleName}-Arn`, { value: created.roleArn })
     }
     for (const role of roles) {
-      const deployRole = new Role(this, role.roleName, {
-        roleName: role.roleName,
-        assumedBy: new WebIdentityPrincipal(provider.oidcProviderArn, subjectConditions(role)),
-        inlinePolicies: inlinePolicies(role, account, region, env),
-      })
-      new CfnOutput(this, `${role.roleName}-Arn`, { value: deployRole.roleArn })
+      addRole(
+        role.roleName,
+        new WebIdentityPrincipal(provider.oidcProviderArn, subjectConditions(role)),
+        inlinePolicies(role, account, region, env),
+      )
     }
     if (roles.some((r) => r.trust === 'deploy' && r.scope === 'platform-infra')) {
       const cfnPrincipal = new ServicePrincipal('cloudformation.amazonaws.com', {
