@@ -7,7 +7,7 @@ Infrastructure shared by several projects, deployed with AWS CDK.
 | Stack | Content |
 |---|---|
 | `<env>-shared-github-oidc-provider` | GitHub OIDC provider (`https://token.actions.githubusercontent.com`, client id `sts.amazonaws.com`). Retained on stack deletion. Unique per account. |
-| `<env>-shared-github-deploy-roles` | One IAM role per configured entry, assumable by GitHub Actions through OIDC, only from the `rpsi-common` workflows (see [Trust model](#trust-model)). `deploy` roles can only assume the CDK bootstrap roles (`cdk-hnb659fds-*`). `diff` roles can only assume the CDK lookup role (`cdk-hnb659fds-lookup-role-<account-id>-<region>`), enough for `cdk diff` but not `cdk deploy`. Dev includes `dev-platform-infra-github-diff` and `dev-hikers-github-diff`. |
+| `<env>-shared-github-deploy-roles` | One IAM role per configured entry, assumable by GitHub Actions through OIDC, only from the `rpsi-common` workflows (see [Trust model](#trust-model)). Standard `deploy` roles can only assume the CDK bootstrap roles (`cdk-hnb659fds-*`). `diff` roles can only assume the CDK lookup role (`cdk-hnb659fds-lookup-role-<account-id>-<region>`), enough for `cdk diff` but not `cdk deploy`. Dev includes `dev-platform-infra-github-diff`, `dev-hikers-github-diff`, and `dev-platform-infra-github-deploy`, which is scoped to the CDK file-publishing and lookup roles plus `dev-platform-infra-cdk-deploy` (passing `dev-platform-infra-cfn-exec` to CloudFormation). |
 
 Each stack has its own config folder in `infra/config/<stack>/`:
 `config.json5` holds shared defaults, deep-merged with `config.<env>.json5`.
@@ -28,17 +28,20 @@ Each stack has its own config folder in `infra/config/<stack>/`:
 
 ## First deploy (manual, SSO admin)
 
-Both stacks are deployed by hand, not from CI. Deploy the provider first; the
-roles stack imports it by ARN.
+Deploy the provider first; the roles stack imports it by ARN. Pass
+`-c bootstrap=true` so CDK uses the default bootstrap roles before the scoped
+`dev-platform-infra-cdk-deploy` and `dev-platform-infra-cfn-exec` roles exist
+(any later manual change to `cfn-exec` or `cdk-deploy` also requires
+`-c bootstrap=true`).
 
 ```sh
 pnpm install
 pnpm test && pnpm lint && pnpm typecheck
 cd infra
-pnpm exec cdk diff -c env=dev dev-shared-github-oidc-provider
-pnpm exec cdk deploy -c env=dev dev-shared-github-oidc-provider
-pnpm exec cdk diff -c env=dev dev-shared-github-deploy-roles
-pnpm exec cdk deploy -c env=dev dev-shared-github-deploy-roles
+pnpm exec cdk diff -c env=dev -c bootstrap=true dev-shared-github-oidc-provider
+pnpm exec cdk deploy -c env=dev -c bootstrap=true dev-shared-github-oidc-provider
+pnpm exec cdk diff -c env=dev -c bootstrap=true dev-shared-github-deploy-roles
+pnpm exec cdk deploy -c env=dev -c bootstrap=true dev-shared-github-deploy-roles
 ```
 
 The role ARNs are printed as stack outputs. Use them as `role-to-assume` in
