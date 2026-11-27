@@ -116,6 +116,16 @@ describe('githubDeployRolesConfigSchema', () => {
     })
     expect(result.success).toBe(false)
   })
+
+  it('rejects duplicate roleName across deploy and diff with the duplicate name', () => {
+    const result = githubDeployRolesConfigSchema.safeParse({
+      account: '111111111111',
+      region: 'ca-central-1',
+      roles: [role, { ...diffRole, roleName: role.roleName }],
+    })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.message).toBe('duplicate roleName "dev-hikers-github-deploy"')
+  })
 })
 
 describe('github deploy roles config files', () => {

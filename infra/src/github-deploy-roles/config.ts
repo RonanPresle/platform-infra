@@ -33,7 +33,10 @@ export const githubDeployRolesConfigSchema = z.strictObject({
     const seen = new Set<string>()
     for (const role of roles) {
       if (seen.has(role.roleName)) {
-        ctx.addIssue({ code: 'custom' })
+        ctx.addIssue({
+          code: 'custom',
+          message: `duplicate roleName "${role.roleName}"`,
+        })
       } else {
         seen.add(role.roleName)
       }
