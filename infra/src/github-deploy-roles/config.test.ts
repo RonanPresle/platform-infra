@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config.ts'
@@ -97,6 +100,35 @@ describe('githubDeployRolesConfigSchema', () => {
   it('rejects a repo id that is not digits', () => {
     expect(parse({ repoId: 'hikers' }).success).toBe(false)
   })
+
+  it('rejects a region that is not an AWS region code', () => {
+    const result = githubDeployRolesConfigSchema.safeParse({
+      account: '111111111111',
+      region: 'Canada',
+      roles: [role],
+    })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.message).toBe('must be an AWS region code, e.g. ca-central-1')
+  })
+
+  it('rejects duplicate roleName entries of the same trust', () => {
+    const result = githubDeployRolesConfigSchema.safeParse({
+      account: '111111111111',
+      region: 'ca-central-1',
+      roles: [role, { ...role, repo: 'other', repoId: '9999999' }],
+    })
+    expect(result.success).toBe(false)
+  })
+
+  it('rejects duplicate roleName across deploy and diff with the duplicate name', () => {
+    const result = githubDeployRolesConfigSchema.safeParse({
+      account: '111111111111',
+      region: 'ca-central-1',
+      roles: [role, { ...diffRole, roleName: role.roleName }],
+    })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.message).toBe('duplicate roleName "dev-hikers-github-deploy"')
+  })
 })
 
 describe('github deploy roles config files', () => {
@@ -104,5 +136,23 @@ describe('github deploy roles config files', () => {
     const dir = fileURLToPath(new URL('../../config/github-deploy-roles', import.meta.url))
     const config = loadConfig('dev', dir, githubDeployRolesConfigSchema)
     expect(config).toEqual({ account: '288497659558', region: 'ca-central-1', roles: [role, platformInfraDeployRole, diffRole, hikersDiffRole], env: 'dev' })
+  })
+
+  it('fails config loading with the duplicate roleName error message', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'platform-deploy-roles-config-'))
+    try {
+      const config = {
+        account: '111111111111',
+        region: 'ca-central-1',
+        roles: [role, { ...diffRole, roleName: role.roleName }],
+      }
+      writeFileSync(join(dir, 'config.json5'), JSON.stringify(config))
+      writeFileSync(join(dir, 'config.dev.json5'), '{}')
+      expect(() => loadConfig('dev', dir, githubDeployRolesConfigSchema)).toThrow(
+        'Invalid config field "roles.1.roleName": duplicate roleName "dev-hikers-github-deploy"',
+      )
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

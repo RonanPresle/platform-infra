@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { accountSchema } from '../github-oidc-provider/config.ts'
+import { accountSchema, regionSchema } from '../github-oidc-provider/config.ts'
 
 const githubIdSchema = z.string().regex(/^\d+$/, 'expected a numeric GitHub id')
 
@@ -28,8 +28,21 @@ const roleSchema = z.discriminatedUnion('trust', [deployRoleSchema, diffRoleSche
 
 export const githubDeployRolesConfigSchema = z.strictObject({
   account: accountSchema,
-  region: z.string(),
-  roles: z.array(roleSchema),
+  region: regionSchema,
+  roles: z.array(roleSchema).superRefine((roles, ctx) => {
+    const seen = new Set<string>()
+    for (const [index, role] of roles.entries()) {
+      if (seen.has(role.roleName)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [index, 'roleName'],
+          message: `duplicate roleName "${role.roleName}"`,
+        })
+      } else {
+        seen.add(role.roleName)
+      }
+    }
+  }),
 })
 
 export type GithubDeployRolesConfig = z.infer<typeof githubDeployRolesConfigSchema>
