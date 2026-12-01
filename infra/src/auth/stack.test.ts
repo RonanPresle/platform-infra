@@ -1,0 +1,147 @@
+import { App } from 'aws-cdk-lib'
+import { Match, Template } from 'aws-cdk-lib/assertions'
+import { describe, it } from 'vitest'
+import { AuthStack } from './stack.ts'
+
+function synth(groups: string[] = []): Template {
+  const config = {
+    account: '111111111111',
+    region: 'ca-central-1',
+    domainPrefix: 'rpsi-dev-auth',
+    groups,
+    env: 'dev' as const,
+  }
+  return Template.fromStack(new AuthStack(new App(), 'test', { config }))
+}
+
+describe('AuthStack', () => {
+  it('creates a user pool named <env>-shared-auth', () => {
+    synth().hasResourceProperties('AWS::Cognito::UserPool', {
+      UserPoolName: 'dev-shared-auth',
+    })
+  })
+
+  it('auto-verifies email addresses', () => {
+    synth().hasResourceProperties('AWS::Cognito::UserPool', {
+      AutoVerifiedAttributes: ['email'],
+    })
+  })
+
+  it('signs users in with email', () => {
+    synth().hasResourceProperties('AWS::Cognito::UserPool', {
+      UsernameAttributes: ['email'],
+    })
+  })
+
+  it('enforces a strong password policy', () => {
+    synth().hasResourceProperties('AWS::Cognito::UserPool', {
+      Policies: {
+        PasswordPolicy: {
+          MinimumLength: 12,
+          RequireLowercase: true,
+          RequireUppercase: true,
+          RequireNumbers: true,
+          RequireSymbols: true,
+        },
+      },
+    })
+  })
+
+  it('disables MFA on the user pool', () => {
+    synth().hasResourceProperties('AWS::Cognito::UserPool', {
+      MfaConfiguration: 'OFF',
+    })
+  })
+
+  it('configures email-only account recovery', () => {
+    synth().hasResourceProperties('AWS::Cognito::UserPool', {
+      AccountRecoverySetting: {
+        RecoveryMechanisms: [{ Name: 'verified_email', Priority: 1 }],
+      },
+    })
+  })
+
+  it('disables self sign-up so the user pool is invite-only', () => {
+    synth().hasResourceProperties('AWS::Cognito::UserPool', {
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true },
+    })
+  })
+
+  it('retains the user pool when the stack is deleted', () => {
+    synth().hasResource('AWS::Cognito::UserPool', {
+      DeletionPolicy: 'Retain',
+      UpdateReplacePolicy: 'Retain',
+    })
+  })
+
+  it('creates a user pool domain with the configured prefix attached to the user pool', () => {
+    const template = synth()
+    const [userPoolLogicalId] = Object.keys(template.findResources('AWS::Cognito::UserPool'))
+    template.hasResourceProperties('AWS::Cognito::UserPoolDomain', {
+      Domain: 'rpsi-dev-auth',
+      UserPoolId: { Ref: userPoolLogicalId },
+    })
+  })
+
+  it('enables Managed Login v2 on the user pool domain', () => {
+    synth().hasResourceProperties('AWS::Cognito::UserPoolDomain', {
+      ManagedLoginVersion: 2,
+    })
+  })
+
+  it('creates a user pool group for each configured group attached to the user pool', () => {
+    const template = synth(['hikers-viewer', 'hikers-editor'])
+    const [userPoolLogicalId] = Object.keys(template.findResources('AWS::Cognito::UserPool'))
+    template.resourceCountIs('AWS::Cognito::UserPoolGroup', 2)
+    template.hasResourceProperties('AWS::Cognito::UserPoolGroup', {
+      GroupName: 'hikers-viewer',
+      UserPoolId: { Ref: userPoolLogicalId },
+    })
+    template.hasResourceProperties('AWS::Cognito::UserPoolGroup', {
+      GroupName: 'hikers-editor',
+      UserPoolId: { Ref: userPoolLogicalId },
+    })
+  })
+
+  it('publishes the user pool id to SSM Parameter Store', () => {
+    const template = synth()
+    const [userPoolLogicalId] = Object.keys(template.findResources('AWS::Cognito::UserPool'))
+    template.hasResourceProperties('AWS::SSM::Parameter', {
+      Name: '/dev/shared/auth/user-pool-id',
+      Type: 'String',
+      Value: { Ref: userPoolLogicalId },
+    })
+  })
+
+  it('publishes the cognito domain host to SSM Parameter Store', () => {
+    const template = synth()
+    const [domainLogicalId] = Object.keys(template.findResources('AWS::Cognito::UserPoolDomain'))
+    template.hasResourceProperties('AWS::SSM::Parameter', {
+      Name: '/dev/shared/auth/domain',
+      Type: 'String',
+      Value: {
+        'Fn::Join': ['', [{ Ref: domainLogicalId }, '.auth.ca-central-1.amazoncognito.com']],
+      },
+    })
+  })
+
+  it('outputs the user pool id without a CloudFormation export', () => {
+    const template = synth()
+    const [userPoolLogicalId] = Object.keys(template.findResources('AWS::Cognito::UserPool'))
+    template.hasOutput('UserPoolId', {
+      Value: { Ref: userPoolLogicalId },
+      Export: Match.absent(),
+    })
+  })
+
+  it('outputs the cognito domain host without a CloudFormation export', () => {
+    const template = synth()
+    const [domainLogicalId] = Object.keys(template.findResources('AWS::Cognito::UserPoolDomain'))
+    template.hasOutput('UserPoolDomain', {
+      Value: {
+        'Fn::Join': ['', [{ Ref: domainLogicalId }, '.auth.ca-central-1.amazoncognito.com']],
+      },
+      Export: Match.absent(),
+    })
+  })
+})

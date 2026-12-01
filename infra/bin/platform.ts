@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { App } from 'aws-cdk-lib'
+import { authConfigSchema } from '../src/auth/config.ts'
+import { AuthStack } from '../src/auth/stack.ts'
 import { loadConfig } from '../src/config.ts'
 import { githubDeployRolesConfigSchema } from '../src/github-deploy-roles/config.ts'
 import { GithubDeployRolesStack } from '../src/github-deploy-roles/stack.ts'
@@ -23,4 +25,10 @@ const rolesConfig = loadConfig(env, configDir('github-deploy-roles'), githubDepl
 new GithubDeployRolesStack(app, stackName(rolesConfig.env, 'github-deploy-roles'), {
   config: rolesConfig,
   synthesizer: platformSynthesizer(rolesConfig.env, bootstrap),
+})
+
+const authConfig = loadConfig(env, configDir('auth'), authConfigSchema)
+new AuthStack(app, stackName(authConfig.env, 'auth'), {
+  config: authConfig,
+  synthesizer: platformSynthesizer(authConfig.env, bootstrap),
 })

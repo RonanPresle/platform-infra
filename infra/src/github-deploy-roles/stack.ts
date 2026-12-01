@@ -85,6 +85,18 @@ function cfnExecPolicy(account: string, region: string, env: Environment): Polic
         [roleArn(account, platformInfraCfnExecRoleName(env)), roleArn(account, platformInfraCdkDeployRoleName(env))],
       ),
       allow(['ssm:GetParameters'], [bootstrapVersionParamArn(account, region)]),
+      allow(['cognito-idp:CreateUserPool', 'cognito-idp:DescribeUserPoolDomain'], ['*']),
+      allow([
+        'cognito-idp:DeleteUserPool', 'cognito-idp:DescribeUserPool', 'cognito-idp:UpdateUserPool',
+        'cognito-idp:GetUserPoolMfaConfig', 'cognito-idp:SetUserPoolMfaConfig',
+        'cognito-idp:TagResource', 'cognito-idp:UntagResource', 'cognito-idp:ListTagsForResource',
+        'cognito-idp:CreateUserPoolDomain', 'cognito-idp:DeleteUserPoolDomain', 'cognito-idp:UpdateUserPoolDomain',
+        'cognito-idp:CreateGroup', 'cognito-idp:DeleteGroup', 'cognito-idp:GetGroup', 'cognito-idp:UpdateGroup', 'cognito-idp:ListGroups',
+      ], [`arn:aws:cognito-idp:${region}:${account}:userpool/*`]),
+      allow([
+        'ssm:PutParameter', 'ssm:DeleteParameter', 'ssm:GetParameters',
+        'ssm:AddTagsToResource', 'ssm:RemoveTagsFromResource', 'ssm:ListTagsForResource',
+      ], [`arn:aws:ssm:${region}:${account}:parameter/${env}/shared/auth/*`]),
     ],
   })
 }
