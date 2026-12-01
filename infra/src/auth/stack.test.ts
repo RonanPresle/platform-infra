@@ -26,4 +26,18 @@ describe('AuthStack', () => {
       UsernameAttributes: ['email'],
     })
   })
+
+  it('enforces a strong password policy', () => {
+    synth().hasResourceProperties('AWS::Cognito::UserPool', {
+      Policies: {
+        PasswordPolicy: {
+          MinimumLength: 12,
+          RequireLowercase: true,
+          RequireUppercase: true,
+          RequireNumbers: true,
+          RequireSymbols: true,
+        },
+      },
+    })
+  })
 })

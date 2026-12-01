@@ -18,6 +18,13 @@ export class AuthStack extends Stack {
       userPoolName: `${env}-shared-auth`,
       signInAliases: { email: true },
       autoVerify: { email: true },
+      passwordPolicy: {
+        minLength: 12,
+        requireLowercase: true,
+        requireUppercase: true,
+        requireDigits: true,
+        requireSymbols: true,
+      },
     })
   }
 }
