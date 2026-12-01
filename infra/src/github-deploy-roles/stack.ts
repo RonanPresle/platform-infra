@@ -85,6 +85,7 @@ function cfnExecPolicy(account: string, region: string, env: Environment): Polic
         [roleArn(account, platformInfraCfnExecRoleName(env)), roleArn(account, platformInfraCdkDeployRoleName(env))],
       ),
       allow(['ssm:GetParameters'], [bootstrapVersionParamArn(account, region)]),
+      allow(['cognito-idp:CreateUserPool', 'cognito-idp:DescribeUserPoolDomain'], ['*']),
     ],
   })
 }
