@@ -6,4 +6,9 @@ describe('authConfigSchema', () => {
     const result = authConfigSchema.safeParse({ account: '123', region: 'ca-central-1' })
     expect(result.success).toBe(false)
   })
+
+  it('rejects a region that is not an AWS region code', () => {
+    const result = authConfigSchema.safeParse({ account: '111111111111', region: 'Canada' })
+    expect(result.success).toBe(false)
+  })
 })
