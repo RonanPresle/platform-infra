@@ -2,4 +2,5 @@
 {
   account: '288497659558',
   region: 'ca-central-1',
+  groups: [],
 }

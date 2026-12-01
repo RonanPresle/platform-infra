@@ -16,6 +16,7 @@ export const authConfigSchema = z.strictObject({
   account: accountSchema,
   region: regionSchema,
   domainPrefix: domainPrefixSchema,
+  groups: z.array(z.string()),
 })
 
 export type AuthConfig = z.infer<typeof authConfigSchema>

@@ -8,6 +8,7 @@ function synth(): Template {
     account: '111111111111',
     region: 'ca-central-1',
     domainPrefix: 'rpsi-dev-auth',
+    groups: [],
     env: 'dev' as const,
   }
   return Template.fromStack(new AuthStack(new App(), 'test', { config }))

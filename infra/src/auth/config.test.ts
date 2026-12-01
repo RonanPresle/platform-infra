@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config.ts'
 import { authConfigSchema } from './config.ts'
 
-const validConfig = { account: '111111111111', region: 'ca-central-1', domainPrefix: 'rpsi-dev-auth' }
+const validConfig = {
+  account: '111111111111',
+  region: 'ca-central-1',
+  domainPrefix: 'rpsi-dev-auth',
+  groups: [] as string[],
+}
 
 describe('authConfigSchema', () => {
   it('rejects an account that is not a 12-digit id', () => {
@@ -58,6 +63,7 @@ describe('auth config files', () => {
       account: '288497659558',
       region: 'ca-central-1',
       domainPrefix: 'rpsi-dev-auth',
+      groups: ['hikers-viewer', 'hikers-editor'],
       env: 'dev',
     })
   })

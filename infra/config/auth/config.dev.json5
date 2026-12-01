@@ -1,4 +1,5 @@
 // Overrides of config.json5 for the dev environment.
 {
   domainPrefix: 'rpsi-dev-auth',
+  groups: ['hikers-viewer', 'hikers-editor'],
 }
