@@ -58,6 +58,11 @@ describe('authConfigSchema', () => {
     const result = authConfigSchema.safeParse({ ...validConfig, groups: [''] })
     expect(result.success).toBe(false)
   })
+
+  it('rejects a group name longer than 128 characters', () => {
+    const result = authConfigSchema.safeParse({ ...validConfig, groups: ['a'.repeat(129)] })
+    expect(result.success).toBe(false)
+  })
 })
 
 describe('auth config files', () => {
