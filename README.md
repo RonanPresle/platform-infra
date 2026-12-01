@@ -8,6 +8,7 @@ Infrastructure shared by several projects, deployed with AWS CDK.
 |---|---|
 | `<env>-shared-github-oidc-provider` | GitHub OIDC provider (`https://token.actions.githubusercontent.com`, client id `sts.amazonaws.com`). Retained on stack deletion. Unique per account. |
 | `<env>-shared-github-deploy-roles` | One IAM role per configured entry, assumable by GitHub Actions through OIDC, only from the `rpsi-common` workflows (see [Trust model](#trust-model)). Standard `deploy` roles can only assume the 4 CDK bootstrap roles of the configured region (`cdk-hnb659fds-deploy-role-<account-id>-<region>`, `cdk-hnb659fds-file-publishing-role-<account-id>-<region>`, `cdk-hnb659fds-image-publishing-role-<account-id>-<region>`, and `cdk-hnb659fds-lookup-role-<account-id>-<region>`); deploying in another region requires bootstrapping that region and updating the config. `diff` roles can only assume the CDK lookup role (`cdk-hnb659fds-lookup-role-<account-id>-<region>`), enough for `cdk diff` but not `cdk deploy`. Dev includes `dev-platform-infra-github-diff`, `dev-hikers-github-diff`, and `dev-platform-infra-github-deploy`, which is scoped to the CDK file-publishing and lookup roles plus `dev-platform-infra-cdk-deploy` (passing `dev-platform-infra-cfn-exec` to CloudFormation). |
+| `<env>-shared-auth` | Invite-only Amazon Cognito User Pool (email sign-in, 12+ character strong password policy, MFA off for now as a non-production exception, retained on stack deletion) with a Managed Login v2 prefix domain, config-driven per-app groups (`hikers-viewer`, `hikers-editor` in `dev`), and SSM Parameter Store exports (`/<env>/shared/auth/user-pool-id`, `/<env>/shared/auth/domain`). The `dev` pool is shared by `dev` and sandboxes for now. |
 
 Each stack has its own config folder in `infra/config/<stack>/`:
 `config.json5` holds shared defaults, deep-merged with `config.<env>.json5`.
@@ -46,6 +47,42 @@ pnpm exec cdk deploy -c env=dev -c bootstrap=true dev-shared-github-deploy-roles
 
 The role ARNs are printed as stack outputs. Use them as `role-to-assume` in
 the project's GitHub workflow.
+
+Before CD can deploy `<env>-shared-auth` for the first time, deploy
+`<env>-shared-github-deploy-roles` once manually with `-c bootstrap=true` so
+`<env>-platform-infra-cfn-exec` receives its Cognito and
+`/<env>/shared/auth/*` SSM permissions.
+
+## Invite a user
+
+User accounts are invite-only and shared across apps in `<env>`. With an SSO
+admin profile active (see [Prerequisites](#prerequisites)):
+
+```sh
+USER_POOL_ID=$(aws ssm get-parameter \
+  --region <region> \
+  --name /<env>/shared/auth/user-pool-id \
+  --query Parameter.Value \
+  --output text)
+
+aws cognito-idp admin-create-user \
+  --region <region> \
+  --user-pool-id "$USER_POOL_ID" \
+  --username <email> \
+  --user-attributes Name=email,Value=<email> Name=email_verified,Value=true \
+  --desired-delivery-mediums EMAIL
+
+aws cognito-idp admin-add-user-to-group \
+  --region <region> \
+  --user-pool-id "$USER_POOL_ID" \
+  --username <email> \
+  --group-name <group>
+```
+
+Available groups are configured in `infra/config/auth/config.<env>.json5`
+(for example, `hikers-viewer` or `hikers-editor`). Repeat
+`admin-add-user-to-group` to grant access to additional groups. Cognito emails
+the user a temporary password to complete first-time sign-in.
 
 ## Add a repo
 
@@ -145,7 +182,7 @@ queue in trigger order (`concurrency: cd-dev`, `cancel-in-progress: false`):
 3. Approval: pauses on the `dev` GitHub Environment until a required reviewer
    approves the deploy after inspecting the diff.
 4. `deploy`: assumes `dev-platform-infra-github-deploy` via OIDC and runs
-   `.github/actions/deploy` (`cdk deploy --all --app cdk.out`) against both
+   `.github/actions/deploy` (`cdk deploy --all --app cdk.out`) against all
    stacks using the scoped synthesizer (`dev-platform-infra-cdk-deploy` and
    `dev-platform-infra-cfn-exec`).
 
