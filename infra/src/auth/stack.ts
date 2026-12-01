@@ -1,5 +1,5 @@
 import { Stack, type StackProps } from 'aws-cdk-lib'
-import { UserPool } from 'aws-cdk-lib/aws-cognito'
+import { Mfa, UserPool } from 'aws-cdk-lib/aws-cognito'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
 import type { AuthConfig } from './config.ts'
@@ -25,6 +25,8 @@ export class AuthStack extends Stack {
         requireDigits: true,
         requireSymbols: true,
       },
+      // Non-production exception: MFA is disabled for now.
+      mfa: Mfa.OFF,
     })
   }
 }

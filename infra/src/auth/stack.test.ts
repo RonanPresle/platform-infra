@@ -40,4 +40,10 @@ describe('AuthStack', () => {
       },
     })
   })
+
+  it('disables MFA on the user pool', () => {
+    synth().hasResourceProperties('AWS::Cognito::UserPool', {
+      MfaConfiguration: 'OFF',
+    })
+  })
 })
