@@ -72,4 +72,13 @@ describe('AuthStack', () => {
       UpdateReplacePolicy: 'Retain',
     })
   })
+
+  it('creates a user pool domain with the configured prefix attached to the user pool', () => {
+    const template = synth()
+    const [userPoolLogicalId] = Object.keys(template.findResources('AWS::Cognito::UserPool'))
+    template.hasResourceProperties('AWS::Cognito::UserPoolDomain', {
+      Domain: 'rpsi-dev-auth',
+      UserPoolId: { Ref: userPoolLogicalId },
+    })
+  })
 })

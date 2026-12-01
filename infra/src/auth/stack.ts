@@ -1,5 +1,5 @@
 import { RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib'
-import { AccountRecovery, Mfa, UserPool } from 'aws-cdk-lib/aws-cognito'
+import { AccountRecovery, Mfa, UserPool, type UserPoolDomain } from 'aws-cdk-lib/aws-cognito'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
 import type { AuthConfig } from './config.ts'
@@ -10,9 +10,10 @@ export interface AuthStackProps extends StackProps {
 
 export class AuthStack extends Stack {
   readonly userPool: UserPool
+  readonly userPoolDomain: UserPoolDomain
 
   constructor(scope: Construct, id: string, props: AuthStackProps) {
-    const { account, region, env } = props.config
+    const { account, region, domainPrefix, env } = props.config
     super(scope, id, { ...props, env: { account, region } })
     this.userPool = new UserPool(this, 'UserPool', {
       userPoolName: `${env}-shared-auth`,
@@ -30,6 +31,9 @@ export class AuthStack extends Stack {
       mfa: Mfa.OFF,
       accountRecovery: AccountRecovery.EMAIL_ONLY,
       removalPolicy: RemovalPolicy.RETAIN,
+    })
+    this.userPoolDomain = this.userPool.addDomain('Domain', {
+      cognitoDomain: { domainPrefix },
     })
   }
 }
