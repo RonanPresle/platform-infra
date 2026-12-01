@@ -46,4 +46,12 @@ describe('AuthStack', () => {
       MfaConfiguration: 'OFF',
     })
   })
+
+  it('configures email-only account recovery', () => {
+    synth().hasResourceProperties('AWS::Cognito::UserPool', {
+      AccountRecoverySetting: {
+        RecoveryMechanisms: [{ Name: 'verified_email', Priority: 1 }],
+      },
+    })
+  })
 })
