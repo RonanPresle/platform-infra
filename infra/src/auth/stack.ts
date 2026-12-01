@@ -1,4 +1,4 @@
-import { RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib'
+import { CfnOutput, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib'
 import {
   AccountRecovery,
   CfnUserPoolGroup,
@@ -59,5 +59,6 @@ export class AuthStack extends Stack {
       parameterName: `/${env}/shared/auth/domain`,
       stringValue: domainHost,
     })
+    new CfnOutput(this, 'UserPoolId', { value: this.userPool.userPoolId })
   }
 }

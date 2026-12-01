@@ -1,5 +1,5 @@
 import { App } from 'aws-cdk-lib'
-import { Template } from 'aws-cdk-lib/assertions'
+import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, it } from 'vitest'
 import { AuthStack } from './stack.ts'
 
@@ -122,6 +122,15 @@ describe('AuthStack', () => {
       Value: {
         'Fn::Join': ['', [{ Ref: domainLogicalId }, '.auth.ca-central-1.amazoncognito.com']],
       },
+    })
+  })
+
+  it('outputs the user pool id without a CloudFormation export', () => {
+    const template = synth()
+    const [userPoolLogicalId] = Object.keys(template.findResources('AWS::Cognito::UserPool'))
+    template.hasOutput('UserPoolId', {
+      Value: { Ref: userPoolLogicalId },
+      Export: Match.absent(),
     })
   })
 })
