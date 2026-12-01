@@ -18,7 +18,20 @@ export const authConfigSchema = z.strictObject({
   account: accountSchema,
   region: regionSchema,
   domainPrefix: domainPrefixSchema,
-  groups: z.array(groupNameSchema),
+  groups: z.array(groupNameSchema).superRefine((groups, ctx) => {
+    const seen = new Set<string>()
+    for (const [index, group] of groups.entries()) {
+      if (seen.has(group)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [index],
+          message: `duplicate group "${group}"`,
+        })
+      } else {
+        seen.add(group)
+      }
+    }
+  }),
 })
 
 export type AuthConfig = z.infer<typeof authConfigSchema>

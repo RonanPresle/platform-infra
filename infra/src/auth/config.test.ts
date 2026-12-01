@@ -72,6 +72,16 @@ describe('authConfigSchema', () => {
       expect(result.error?.issues[0]?.message).toBe('must not contain whitespace')
     },
   )
+
+  it('rejects duplicate group names with the duplicate index and message', () => {
+    const result = authConfigSchema.safeParse({
+      ...validConfig,
+      groups: ['hikers-viewer', 'hikers-editor', 'hikers-viewer'],
+    })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.path).toEqual(['groups', 2])
+    expect(result.error?.issues[0]?.message).toBe('duplicate group "hikers-viewer"')
+  })
 })
 
 describe('auth config files', () => {
