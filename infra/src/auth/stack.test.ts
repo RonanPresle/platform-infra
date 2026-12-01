@@ -20,4 +20,10 @@ describe('AuthStack', () => {
       AutoVerifiedAttributes: ['email'],
     })
   })
+
+  it('signs users in with email', () => {
+    synth().hasResourceProperties('AWS::Cognito::UserPool', {
+      UsernameAttributes: ['email'],
+    })
+  })
 })
