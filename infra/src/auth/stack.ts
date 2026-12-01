@@ -1,5 +1,12 @@
 import { RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib'
-import { AccountRecovery, ManagedLoginVersion, Mfa, UserPool, type UserPoolDomain } from 'aws-cdk-lib/aws-cognito'
+import {
+  AccountRecovery,
+  CfnUserPoolGroup,
+  ManagedLoginVersion,
+  Mfa,
+  UserPool,
+  type UserPoolDomain,
+} from 'aws-cdk-lib/aws-cognito'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
 import type { AuthConfig } from './config.ts'
@@ -13,7 +20,7 @@ export class AuthStack extends Stack {
   readonly userPoolDomain: UserPoolDomain
 
   constructor(scope: Construct, id: string, props: AuthStackProps) {
-    const { account, region, domainPrefix, env } = props.config
+    const { account, region, domainPrefix, groups, env } = props.config
     super(scope, id, { ...props, env: { account, region } })
     this.userPool = new UserPool(this, 'UserPool', {
       userPoolName: `${env}-shared-auth`,
@@ -36,5 +43,11 @@ export class AuthStack extends Stack {
       cognitoDomain: { domainPrefix },
       managedLoginVersion: ManagedLoginVersion.NEWER_MANAGED_LOGIN,
     })
+    for (const group of groups) {
+      new CfnUserPoolGroup(this.userPool, `Group-${group}`, {
+        userPoolId: this.userPool.userPoolId,
+        groupName: group,
+      })
+    }
   }
 }

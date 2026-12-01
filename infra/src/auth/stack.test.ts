@@ -3,12 +3,12 @@ import { Template } from 'aws-cdk-lib/assertions'
 import { describe, it } from 'vitest'
 import { AuthStack } from './stack.ts'
 
-function synth(): Template {
+function synth(groups: string[] = []): Template {
   const config = {
     account: '111111111111',
     region: 'ca-central-1',
     domainPrefix: 'rpsi-dev-auth',
-    groups: [],
+    groups,
     env: 'dev' as const,
   }
   return Template.fromStack(new AuthStack(new App(), 'test', { config }))
@@ -86,6 +86,20 @@ describe('AuthStack', () => {
   it('enables Managed Login v2 on the user pool domain', () => {
     synth().hasResourceProperties('AWS::Cognito::UserPoolDomain', {
       ManagedLoginVersion: 2,
+    })
+  })
+
+  it('creates a user pool group for each configured group attached to the user pool', () => {
+    const template = synth(['hikers-viewer', 'hikers-editor'])
+    const [userPoolLogicalId] = Object.keys(template.findResources('AWS::Cognito::UserPool'))
+    template.resourceCountIs('AWS::Cognito::UserPoolGroup', 2)
+    template.hasResourceProperties('AWS::Cognito::UserPoolGroup', {
+      GroupName: 'hikers-viewer',
+      UserPoolId: { Ref: userPoolLogicalId },
+    })
+    template.hasResourceProperties('AWS::Cognito::UserPoolGroup', {
+      GroupName: 'hikers-editor',
+      UserPoolId: { Ref: userPoolLogicalId },
     })
   })
 })
