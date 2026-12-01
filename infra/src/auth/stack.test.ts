@@ -112,4 +112,16 @@ describe('AuthStack', () => {
       Value: { Ref: userPoolLogicalId },
     })
   })
+
+  it('publishes the cognito domain host to SSM Parameter Store', () => {
+    const template = synth()
+    const [domainLogicalId] = Object.keys(template.findResources('AWS::Cognito::UserPoolDomain'))
+    template.hasResourceProperties('AWS::SSM::Parameter', {
+      Name: '/dev/shared/auth/domain',
+      Type: 'String',
+      Value: {
+        'Fn::Join': ['', [{ Ref: domainLogicalId }, '.auth.ca-central-1.amazoncognito.com']],
+      },
+    })
+  })
 })

@@ -50,9 +50,14 @@ export class AuthStack extends Stack {
         groupName: group,
       })
     }
+    const domainHost = `${this.userPoolDomain.domainName}.auth.${region}.amazoncognito.com`
     new StringParameter(this, 'UserPoolIdParameter', {
       parameterName: `/${env}/shared/auth/user-pool-id`,
       stringValue: this.userPool.userPoolId,
+    })
+    new StringParameter(this, 'UserPoolDomainParameter', {
+      parameterName: `/${env}/shared/auth/domain`,
+      stringValue: domainHost,
     })
   }
 }
