@@ -81,4 +81,10 @@ describe('AuthStack', () => {
       UserPoolId: { Ref: userPoolLogicalId },
     })
   })
+
+  it('enables Managed Login v2 on the user pool domain', () => {
+    synth().hasResourceProperties('AWS::Cognito::UserPoolDomain', {
+      ManagedLoginVersion: 2,
+    })
+  })
 })
