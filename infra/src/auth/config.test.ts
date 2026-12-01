@@ -25,6 +25,11 @@ describe('authConfigSchema', () => {
     const result = authConfigSchema.safeParse({ ...validConfig, domainPrefix: '' })
     expect(result.success).toBe(false)
   })
+
+  it('rejects a domainPrefix longer than 63 characters', () => {
+    const result = authConfigSchema.safeParse({ ...validConfig, domainPrefix: 'a'.repeat(64) })
+    expect(result.success).toBe(false)
+  })
 })
 
 describe('auth config files', () => {
