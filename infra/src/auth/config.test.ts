@@ -11,4 +11,9 @@ describe('authConfigSchema', () => {
     const result = authConfigSchema.safeParse({ account: '111111111111', region: 'Canada' })
     expect(result.success).toBe(false)
   })
+
+  it('rejects unknown config fields', () => {
+    const result = authConfigSchema.safeParse({ account: '111111111111', region: 'ca-central-1', extra: true })
+    expect(result.success).toBe(false)
+  })
 })
