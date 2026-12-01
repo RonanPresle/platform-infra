@@ -63,6 +63,15 @@ describe('authConfigSchema', () => {
     const result = authConfigSchema.safeParse({ ...validConfig, groups: ['a'.repeat(129)] })
     expect(result.success).toBe(false)
   })
+
+  it.each(['hikers viewer', 'hikers\tviewer', ' hikers'])(
+    'rejects a group name containing whitespace (%s)',
+    (group) => {
+      const result = authConfigSchema.safeParse({ ...validConfig, groups: [group] })
+      expect(result.success).toBe(false)
+      expect(result.error?.issues[0]?.message).toBe('must not contain whitespace')
+    },
+  )
 })
 
 describe('auth config files', () => {
