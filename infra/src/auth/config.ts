@@ -12,11 +12,13 @@ const domainPrefixSchema = z
     'must not contain reserved substrings: aws, amazon, or cognito',
   )
 
+const groupNameSchema = z.string().min(1)
+
 export const authConfigSchema = z.strictObject({
   account: accountSchema,
   region: regionSchema,
   domainPrefix: domainPrefixSchema,
-  groups: z.array(z.string()),
+  groups: z.array(groupNameSchema),
 })
 
 export type AuthConfig = z.infer<typeof authConfigSchema>

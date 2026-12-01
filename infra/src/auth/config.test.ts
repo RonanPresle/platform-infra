@@ -53,6 +53,11 @@ describe('authConfigSchema', () => {
       expect(result.success).toBe(false)
     },
   )
+
+  it('rejects an empty group name', () => {
+    const result = authConfigSchema.safeParse({ ...validConfig, groups: [''] })
+    expect(result.success).toBe(false)
+  })
 })
 
 describe('auth config files', () => {
