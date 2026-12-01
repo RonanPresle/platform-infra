@@ -40,6 +40,14 @@ describe('authConfigSchema', () => {
     const result = authConfigSchema.safeParse({ ...validConfig, domainPrefix })
     expect(result.success).toBe(false)
   })
+
+  it.each(['my-aws-auth', 'my-amazon-auth', 'my-cognito-auth'])(
+    'rejects a domainPrefix containing reserved Cognito substrings (%s)',
+    (domainPrefix) => {
+      const result = authConfigSchema.safeParse({ ...validConfig, domainPrefix })
+      expect(result.success).toBe(false)
+    },
+  )
 })
 
 describe('auth config files', () => {

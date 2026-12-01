@@ -7,6 +7,10 @@ const domainPrefixSchema = z
     /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/,
     'must be 1-63 lowercase alphanumeric characters or hyphens, without leading or trailing hyphens',
   )
+  .refine(
+    (value) => !/(?:aws|amazon|cognito)/.test(value),
+    'must not contain reserved substrings: aws, amazon, or cognito',
+  )
 
 export const authConfigSchema = z.strictObject({
   account: accountSchema,
