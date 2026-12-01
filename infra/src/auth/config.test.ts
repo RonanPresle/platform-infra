@@ -30,6 +30,11 @@ describe('authConfigSchema', () => {
     const result = authConfigSchema.safeParse({ ...validConfig, domainPrefix: 'a'.repeat(64) })
     expect(result.success).toBe(false)
   })
+
+  it.each(['Rpsi-dev', 'rpsi_dev'])('rejects a domainPrefix with invalid characters (%s)', (domainPrefix) => {
+    const result = authConfigSchema.safeParse({ ...validConfig, domainPrefix })
+    expect(result.success).toBe(false)
+  })
 })
 
 describe('auth config files', () => {
