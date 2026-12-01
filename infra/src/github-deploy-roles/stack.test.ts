@@ -215,6 +215,10 @@ describe('GithubDeployRolesStack', () => {
           'cognito-idp:CreateUserPoolDomain', 'cognito-idp:DeleteUserPoolDomain', 'cognito-idp:UpdateUserPoolDomain',
           'cognito-idp:CreateGroup', 'cognito-idp:DeleteGroup', 'cognito-idp:GetGroup', 'cognito-idp:UpdateGroup', 'cognito-idp:ListGroups',
         ], 'arn:aws:cognito-idp:ca-central-1:111111111111:userpool/*'),
+        stmt([
+          'ssm:PutParameter', 'ssm:DeleteParameter', 'ssm:GetParameters',
+          'ssm:AddTagsToResource', 'ssm:RemoveTagsFromResource', 'ssm:ListTagsForResource',
+        ], 'arn:aws:ssm:ca-central-1:111111111111:parameter/dev/shared/auth/*'),
       ]),
     })
   })
