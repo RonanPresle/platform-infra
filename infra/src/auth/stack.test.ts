@@ -4,7 +4,12 @@ import { describe, it } from 'vitest'
 import { AuthStack } from './stack.ts'
 
 function synth(): Template {
-  const config = { account: '111111111111', region: 'ca-central-1', env: 'dev' as const }
+  const config = {
+    account: '111111111111',
+    region: 'ca-central-1',
+    domainPrefix: 'rpsi-dev-auth',
+    env: 'dev' as const,
+  }
   return Template.fromStack(new AuthStack(new App(), 'test', { config }))
 }
 
