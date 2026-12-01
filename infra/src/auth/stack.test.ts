@@ -1,0 +1,17 @@
+import { App } from 'aws-cdk-lib'
+import { Template } from 'aws-cdk-lib/assertions'
+import { describe, it } from 'vitest'
+import { AuthStack } from './stack.ts'
+
+function synth(): Template {
+  const config = { account: '111111111111', region: 'ca-central-1', env: 'dev' as const }
+  return Template.fromStack(new AuthStack(new App(), 'test', { config }))
+}
+
+describe('AuthStack', () => {
+  it('creates a user pool named <env>-shared-auth', () => {
+    synth().hasResourceProperties('AWS::Cognito::UserPool', {
+      UserPoolName: 'dev-shared-auth',
+    })
+  })
+})
