@@ -20,6 +20,11 @@ describe('authConfigSchema', () => {
     const result = authConfigSchema.safeParse({ ...validConfig, extra: true })
     expect(result.success).toBe(false)
   })
+
+  it('rejects an empty domainPrefix', () => {
+    const result = authConfigSchema.safeParse({ ...validConfig, domainPrefix: '' })
+    expect(result.success).toBe(false)
+  })
 })
 
 describe('auth config files', () => {
