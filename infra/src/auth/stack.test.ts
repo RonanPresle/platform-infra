@@ -133,4 +133,15 @@ describe('AuthStack', () => {
       Export: Match.absent(),
     })
   })
+
+  it('outputs the cognito domain host without a CloudFormation export', () => {
+    const template = synth()
+    const [domainLogicalId] = Object.keys(template.findResources('AWS::Cognito::UserPoolDomain'))
+    template.hasOutput('UserPoolDomain', {
+      Value: {
+        'Fn::Join': ['', [{ Ref: domainLogicalId }, '.auth.ca-central-1.amazoncognito.com']],
+      },
+      Export: Match.absent(),
+    })
+  })
 })

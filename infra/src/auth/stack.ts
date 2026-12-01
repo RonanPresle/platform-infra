@@ -60,5 +60,6 @@ export class AuthStack extends Stack {
       stringValue: domainHost,
     })
     new CfnOutput(this, 'UserPoolId', { value: this.userPool.userPoolId })
+    new CfnOutput(this, 'UserPoolDomain', { value: domainHost })
   }
 }
