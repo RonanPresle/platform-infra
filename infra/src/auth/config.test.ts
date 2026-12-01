@@ -1,4 +1,6 @@
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { loadConfig } from '../config.ts'
 import { authConfigSchema } from './config.ts'
 
 describe('authConfigSchema', () => {
@@ -15,5 +17,13 @@ describe('authConfigSchema', () => {
   it('rejects unknown config fields', () => {
     const result = authConfigSchema.safeParse({ account: '111111111111', region: 'ca-central-1', extra: true })
     expect(result.success).toBe(false)
+  })
+})
+
+describe('auth config files', () => {
+  it('loads the real dev config', () => {
+    const dir = fileURLToPath(new URL('../../config/auth', import.meta.url))
+    const config = loadConfig('dev', dir, authConfigSchema)
+    expect(config).toEqual({ account: '288497659558', region: 'ca-central-1', env: 'dev' })
   })
 })
