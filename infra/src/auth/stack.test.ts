@@ -102,4 +102,14 @@ describe('AuthStack', () => {
       UserPoolId: { Ref: userPoolLogicalId },
     })
   })
+
+  it('publishes the user pool id to SSM Parameter Store', () => {
+    const template = synth()
+    const [userPoolLogicalId] = Object.keys(template.findResources('AWS::Cognito::UserPool'))
+    template.hasResourceProperties('AWS::SSM::Parameter', {
+      Name: '/dev/shared/auth/user-pool-id',
+      Type: 'String',
+      Value: { Ref: userPoolLogicalId },
+    })
+  })
 })

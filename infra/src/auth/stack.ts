@@ -7,6 +7,7 @@ import {
   UserPool,
   type UserPoolDomain,
 } from 'aws-cdk-lib/aws-cognito'
+import { StringParameter } from 'aws-cdk-lib/aws-ssm'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
 import type { AuthConfig } from './config.ts'
@@ -49,5 +50,9 @@ export class AuthStack extends Stack {
         groupName: group,
       })
     }
+    new StringParameter(this, 'UserPoolIdParameter', {
+      parameterName: `/${env}/shared/auth/user-pool-id`,
+      stringValue: this.userPool.userPoolId,
+    })
   }
 }
