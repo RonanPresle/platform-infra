@@ -16,6 +16,7 @@ export class AuthStack extends Stack {
     super(scope, id, { ...props, env: { account, region } })
     this.userPool = new UserPool(this, 'UserPool', {
       userPoolName: `${env}-shared-auth`,
+      autoVerify: { email: true },
     })
   }
 }

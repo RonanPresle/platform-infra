@@ -14,4 +14,10 @@ describe('AuthStack', () => {
       UserPoolName: 'dev-shared-auth',
     })
   })
+
+  it('auto-verifies email addresses', () => {
+    synth().hasResourceProperties('AWS::Cognito::UserPool', {
+      AutoVerifiedAttributes: ['email'],
+    })
+  })
 })
