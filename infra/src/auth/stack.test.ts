@@ -54,4 +54,17 @@ describe('AuthStack', () => {
       },
     })
   })
+
+  it('disables self sign-up so the user pool is invite-only', () => {
+    synth().hasResourceProperties('AWS::Cognito::UserPool', {
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true },
+    })
+  })
+
+  it('retains the user pool when the stack is deleted', () => {
+    synth().hasResource('AWS::Cognito::UserPool', {
+      DeletionPolicy: 'Retain',
+      UpdateReplacePolicy: 'Retain',
+    })
+  })
 })

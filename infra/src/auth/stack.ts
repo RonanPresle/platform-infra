@@ -1,4 +1,4 @@
-import { Stack, type StackProps } from 'aws-cdk-lib'
+import { RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib'
 import { AccountRecovery, Mfa, UserPool } from 'aws-cdk-lib/aws-cognito'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
@@ -18,6 +18,7 @@ export class AuthStack extends Stack {
       userPoolName: `${env}-shared-auth`,
       signInAliases: { email: true },
       autoVerify: { email: true },
+      selfSignUpEnabled: false,
       passwordPolicy: {
         minLength: 12,
         requireLowercase: true,
@@ -28,6 +29,7 @@ export class AuthStack extends Stack {
       // Non-production exception: MFA is disabled for now.
       mfa: Mfa.OFF,
       accountRecovery: AccountRecovery.EMAIL_ONLY,
+      removalPolicy: RemovalPolicy.RETAIN,
     })
   }
 }
