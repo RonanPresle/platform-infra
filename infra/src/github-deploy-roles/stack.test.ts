@@ -208,6 +208,11 @@ describe('GithubDeployRolesStack', () => {
         ),
         stmt('ssm:GetParameters', 'arn:aws:ssm:ca-central-1:111111111111:parameter/cdk-bootstrap/hnb659fds/version'),
         stmt(['cognito-idp:CreateUserPool', 'cognito-idp:DescribeUserPoolDomain'], '*'),
+        stmt([
+          'cognito-idp:DeleteUserPool', 'cognito-idp:DescribeUserPool', 'cognito-idp:UpdateUserPool',
+          'cognito-idp:GetUserPoolMfaConfig', 'cognito-idp:SetUserPoolMfaConfig',
+          'cognito-idp:TagResource', 'cognito-idp:UntagResource', 'cognito-idp:ListTagsForResource',
+        ], 'arn:aws:cognito-idp:ca-central-1:111111111111:userpool/*'),
       ]),
     })
   })

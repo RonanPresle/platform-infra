@@ -86,6 +86,11 @@ function cfnExecPolicy(account: string, region: string, env: Environment): Polic
       ),
       allow(['ssm:GetParameters'], [bootstrapVersionParamArn(account, region)]),
       allow(['cognito-idp:CreateUserPool', 'cognito-idp:DescribeUserPoolDomain'], ['*']),
+      allow([
+        'cognito-idp:DeleteUserPool', 'cognito-idp:DescribeUserPool', 'cognito-idp:UpdateUserPool',
+        'cognito-idp:GetUserPoolMfaConfig', 'cognito-idp:SetUserPoolMfaConfig',
+        'cognito-idp:TagResource', 'cognito-idp:UntagResource', 'cognito-idp:ListTagsForResource',
+      ], [`arn:aws:cognito-idp:${region}:${account}:userpool/*`]),
     ],
   })
 }
