@@ -35,6 +35,11 @@ describe('authConfigSchema', () => {
     const result = authConfigSchema.safeParse({ ...validConfig, domainPrefix })
     expect(result.success).toBe(false)
   })
+
+  it.each(['-rpsi', 'rpsi-'])('rejects a domainPrefix starting or ending with a hyphen (%s)', (domainPrefix) => {
+    const result = authConfigSchema.safeParse({ ...validConfig, domainPrefix })
+    expect(result.success).toBe(false)
+  })
 })
 
 describe('auth config files', () => {

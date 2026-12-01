@@ -1,10 +1,17 @@
 import { z } from 'zod'
 import { accountSchema, regionSchema } from '../github-oidc-provider/config.ts'
 
+const domainPrefixSchema = z
+  .string()
+  .regex(
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/,
+    'must be 1-63 lowercase alphanumeric characters or hyphens, without leading or trailing hyphens',
+  )
+
 export const authConfigSchema = z.strictObject({
   account: accountSchema,
   region: regionSchema,
-  domainPrefix: z.string().min(1).max(63).regex(/^[a-z0-9-]+$/),
+  domainPrefix: domainPrefixSchema,
 })
 
 export type AuthConfig = z.infer<typeof authConfigSchema>
