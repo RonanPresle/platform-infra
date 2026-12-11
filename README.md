@@ -123,6 +123,9 @@ the user a temporary password to complete first-time sign-in.
 
 ## Trust model
 
+The privilege tiers that every role and deploy path follows are recorded in
+[ADR 0001](docs/adr/0001-privilege-tiers-for-deploy-roles.md).
+
 Roles only trust jobs that run in the `rpsi-common` reusable workflows
 (`RonanPresle/rpsi-common/.github/workflows/*@refs/heads/main`). A workflow
 of the client repo that calls AWS directly is rejected.
