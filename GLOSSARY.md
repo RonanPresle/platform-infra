@@ -1,0 +1,47 @@
+# Platform infrastructure
+
+The AWS account's shared resources and the deploy roles through which every
+repo, environment, sandbox and preview changes it.
+
+## Language
+
+### Where things deploy
+
+**Environment**:
+A named deploy target of a repo: a **CD environment**, a **Sandbox** or a
+**Preview environment**.
+_Avoid_: Stage, env (in prose)
+
+**CD environment**:
+An **Environment** deployed from `main` after approval, such as `dev` or `prod`.
+
+**Sandbox**:
+One developer's **Environment** of a repo, deployed from their own machine.
+_Avoid_: Personal environment, rpesandbox
+
+**Preview environment**:
+An **Environment** that lives as long as its pull request.
+_Avoid_: PR environment, ephemeral environment
+
+**Platform environment**:
+The environment of platform-infra's own stacks. It hosts the **CD environment**
+of the same name, and every **Sandbox** and **Preview environment** in its
+account.
+_Avoid_: Shared environment
+
+### Who may deploy
+
+**Tier**:
+A privilege level of the principals that can change the account. No principal
+can create or change a role of its own **Tier** or of a higher one.
+_Avoid_: Privilege level, trust level
+
+**Role chain**:
+The roles one **Tier** of one repo goes through to deploy: an entry role, a
+deploy role, an execution role and a permissions boundary.
+_Avoid_: Role set
+
+**Resource type allowlist**:
+The CloudFormation resource types a repo's **Preview environments** may create.
+Only a reviewed platform-infra change widens it.
+_Avoid_: Type allowlist, whitelist
