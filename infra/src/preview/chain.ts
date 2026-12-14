@@ -105,10 +105,14 @@ export function boundaryStatements(input: BoundaryInput): PolicyStatementJson[] 
         'iam:DeletePolicy',
         'iam:DeletePolicyVersion',
         'iam:SetDefaultPolicyVersion',
-        'iam:DeleteRolePermissionsBoundary',
-        'iam:PutRolePermissionsBoundary',
       ],
       Resource: [boundaryArn],
+    },
+    // These two act on roles, not on the policy: deny them on every role the chain owns.
+    {
+      Effect: 'Deny',
+      Action: ['iam:DeleteRolePermissionsBoundary', 'iam:PutRolePermissionsBoundary'],
+      Resource: [`arn:${partition}:iam::${account}:role/preview/${repo}/*`, `arn:${partition}:iam::${account}:role/preview-${repo}-*`],
     },
     ...hookDenyStatements(partition),
   ]

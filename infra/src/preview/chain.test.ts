@@ -80,8 +80,16 @@ describe('preview boundary', () => {
     const statements = boundary(synth([]))
     expect(statements.every((s) => s.Effect === 'Deny')).toBe(true)
     expect(statements[0].Action).toEqual(['iam:*', 'sts:AssumeRole', 'organizations:*', 'cloudformation:*'])
-    expect(statements[1].Action).toContain('iam:PutRolePermissionsBoundary')
+    expect(statements[1].Action).toContain('iam:CreatePolicyVersion')
+    expect(statements[1].Action).not.toContain('iam:PutRolePermissionsBoundary')
     expect(JSON.stringify(statements[1].Resource)).toContain('policy/preview-hikers-boundary')
+  })
+
+  it('denies changing a role boundary on role resources, not on the policy', () => {
+    const s = boundary(synth([])).find((x) => x.Action.includes('iam:PutRolePermissionsBoundary'))!
+    expect(s.Action).toContain('iam:DeleteRolePermissionsBoundary')
+    expect(s.Resource.every((r: unknown) => JSON.stringify(r).includes(':role/'))).toBe(true)
+    expect(JSON.stringify(s.Resource)).toContain('role/preview/hikers/*')
   })
 
   it('is the union of runtime statements plus the Denies', () => {
