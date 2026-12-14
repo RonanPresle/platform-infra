@@ -1,0 +1,75 @@
+import type { NamePatterns, PolicyStatementJson } from './catalog/index.ts'
+import { PREVIEW_CATALOG, type CatalogEntry } from './catalog/index.ts'
+import { previewChainRoleName, previewResourcePattern, previewStackPattern } from './naming.ts'
+
+export type Catalog = Readonly<Record<string, CatalogEntry>>
+
+export function namePatterns(repo: string): NamePatterns {
+  return { stack: previewStackPattern(repo), resource: previewResourcePattern(repo), rolePath: `role/preview/${repo}/*` }
+}
+
+function entries(catalog: Catalog, resourceTypes: readonly string[]): CatalogEntry[] {
+  return resourceTypes.map((type) => {
+    const entry = catalog[type]
+    if (!entry) throw new Error(`Resource type "${type}" is not in the preview catalog`)
+    return entry
+  })
+}
+
+export interface ExecPolicyInput {
+  repo: string
+  env: string
+  partition: string
+  region: string
+  account: string
+  bucketArn: string
+  resourceTypes: readonly string[]
+  catalog?: Catalog
+}
+
+/** Exec-role statements: catalog statements, unscoped reads, asset read and deploy-time SSM read. No Hook or Type actions. */
+export function execRoleStatements(input: ExecPolicyInput): PolicyStatementJson[] {
+  const { repo, env, partition, region, account, bucketArn, resourceTypes, catalog = PREVIEW_CATALOG } = input
+  const selected = entries(catalog, resourceTypes)
+  const patterns = namePatterns(repo)
+  const reads = [...new Set(selected.flatMap((e) => e.readOnlyActions))]
+  const ssm = (path: string) => `arn:${partition}:ssm:${region}:${account}:parameter/${env}/${path}/*`
+  return [
+    ...selected.flatMap((e) => e.execRoleStatements(patterns)),
+    ...(reads.length > 0 ? [{ Effect: 'Allow' as const, Action: reads, Resource: ['*'] }] : []),
+    { Effect: 'Allow', Action: ['s3:GetObject'], Resource: [`${bucketArn}/${repo}/*`] },
+    // Deploy-time SSM resolution; the dual read stays until #73 renames.
+    { Effect: 'Allow', Action: ['ssm:GetParameters'], Resource: [ssm('platform-infra'), ssm('shared')] },
+  ]
+}
+
+export interface BoundaryInput {
+  repo: string
+  partition: string
+  account: string
+  resourceTypes: readonly string[]
+  catalog?: Catalog
+}
+
+/** Boundary statements: union of runtime statements, then fixed Denies. */
+export function boundaryStatements(input: BoundaryInput): PolicyStatementJson[] {
+  const { repo, partition, account, resourceTypes, catalog = PREVIEW_CATALOG } = input
+  const patterns = namePatterns(repo)
+  const boundaryArn = `arn:${partition}:iam::${account}:policy/${previewChainRoleName(repo, 'boundary')}`
+  return [
+    ...entries(catalog, resourceTypes).flatMap((e) => e.runtimeStatements(patterns)),
+    { Effect: 'Deny', Action: ['iam:*', 'sts:AssumeRole', 'organizations:*', 'cloudformation:*'], Resource: ['*'] },
+    {
+      Effect: 'Deny',
+      Action: [
+        'iam:CreatePolicyVersion',
+        'iam:DeletePolicy',
+        'iam:DeletePolicyVersion',
+        'iam:SetDefaultPolicyVersion',
+        'iam:DeleteRolePermissionsBoundary',
+        'iam:PutRolePermissionsBoundary',
+      ],
+      Resource: [boundaryArn],
+    },
+  ]
+}

@@ -1,10 +1,11 @@
 import { RemovalPolicy, Stack, type StackProps, Duration, Fn } from 'aws-cdk-lib'
-import { PolicyStatement, AnyPrincipal, Effect } from 'aws-cdk-lib/aws-iam'
+import { PolicyStatement, AnyPrincipal, Effect, ManagedPolicy, PolicyDocument, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam'
 import { BlockPublicAccess, Bucket, BucketEncryption, ObjectOwnership } from 'aws-cdk-lib/aws-s3'
 import { StringParameter } from 'aws-cdk-lib/aws-ssm'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
 import type { PreviewConfig } from './config.ts'
+import { boundaryStatements, execRoleStatements, type Catalog } from './chain.ts'
 import { previewAssetBucketName, previewBootstrapVersionParameter, previewChainRoleName } from './naming.ts'
 
 /** Version the CDK CLI reads as the deploy role; 30 satisfies the minimum (22 with session tags). */
@@ -17,6 +18,8 @@ export const previewStackId = (env: string) => `${env}-platform-infra-preview`
 
 export interface PreviewStackProps extends StackProps {
   readonly config: PreviewConfig & { env: Environment }
+  /** Defaults to the real catalog; tests inject a fake one. */
+  readonly catalog?: Catalog
 }
 
 /** Admin-only stack (tier 0): never deployed by CD, see infra/src/preview/README.md. */
@@ -76,6 +79,32 @@ export class PreviewStack extends Stack {
     if (repos.length === 0) outside.addResources(this.assetBucket.arnForObjects('*'))
     else outside.addNotResources(...repos.map(({ repo }) => objects(repo)))
     this.assetBucket.addToResourcePolicy(outside)
+
+    for (const { repo, preview } of repos) {
+      const { resourceTypes } = preview
+      new Role(this, `${repo}CfnExecRole`, {
+        roleName: previewChainRoleName(repo, 'cfn-exec'),
+        assumedBy: new ServicePrincipal('cloudformation.amazonaws.com', {
+          conditions: { StringEquals: { 'aws:SourceAccount': account } },
+        }),
+        inlinePolicies: {
+          Exec: PolicyDocument.fromJson({
+            Version: '2012-10-17',
+            Statement: execRoleStatements({
+              repo, env, partition: this.partition, region, account, resourceTypes,
+              bucketArn: this.assetBucket.bucketArn, catalog: props.catalog,
+            }),
+          }),
+        },
+      })
+      new ManagedPolicy(this, `${repo}Boundary`, {
+        managedPolicyName: previewChainRoleName(repo, 'boundary'),
+        document: PolicyDocument.fromJson({
+          Version: '2012-10-17',
+          Statement: boundaryStatements({ repo, partition: this.partition, account, resourceTypes, catalog: props.catalog }),
+        }),
+      })
+    }
 
     new StringParameter(this, 'BootstrapVersion', {
       parameterName: previewBootstrapVersionParameter(env),
