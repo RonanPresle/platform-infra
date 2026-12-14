@@ -74,6 +74,8 @@ describe('preview config files', () => {
     const { loadConfig } = await import('../config.ts')
     const { previewConfigSchema } = await import('./config.ts')
     const dir = new URL('../../config/preview', import.meta.url).pathname
-    expect(loadConfig('dev', dir, previewConfigSchema).repos).toEqual([])
+    const repos = loadConfig('dev', dir, previewConfigSchema).repos
+    expect(repos.map((r) => r.repo)).toEqual(['hikers'])
+    expect(repos[0]?.preview.resourceTypes).toHaveLength(13)
   })
 })
