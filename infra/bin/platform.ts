@@ -32,3 +32,13 @@ new AuthStack(app, stackName(authConfig.env, 'auth'), {
   config: authConfig,
   synthesizer: platformSynthesizer(authConfig.env, bootstrap),
 })
+
+const previewAuthConfig = loadConfig(env, configDir('preview-auth'), authConfigSchema)
+new AuthStack(app, `${previewAuthConfig.env}-platform-infra-preview-auth`, {
+  config: previewAuthConfig,
+  naming: {
+    poolName: `${previewAuthConfig.env}-platform-infra-preview-auth`,
+    ssmPrefix: `/${previewAuthConfig.env}/platform-infra/preview-auth`,
+  },
+  synthesizer: platformSynthesizer(previewAuthConfig.env, bootstrap),
+})

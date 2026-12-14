@@ -14,6 +14,8 @@ import type { AuthConfig } from './config.ts'
 
 export interface AuthStackProps extends StackProps {
   readonly config: AuthConfig & { env: Environment }
+  /** Pool name and SSM prefix; defaults to the shared dev pool convention. */
+  readonly naming?: { readonly poolName: string; readonly ssmPrefix: string }
 }
 
 export class AuthStack extends Stack {
@@ -23,8 +25,10 @@ export class AuthStack extends Stack {
   constructor(scope: Construct, id: string, props: AuthStackProps) {
     const { account, region, domainPrefix, groups, env } = props.config
     super(scope, id, { ...props, env: { account, region } })
+    const poolName = props.naming?.poolName ?? `${env}-shared-auth`
+    const ssmPrefix = props.naming?.ssmPrefix ?? `/${env}/shared/auth`
     this.userPool = new UserPool(this, 'UserPool', {
-      userPoolName: `${env}-shared-auth`,
+      userPoolName: poolName,
       signInAliases: { email: true },
       autoVerify: { email: true },
       selfSignUpEnabled: false,
@@ -52,11 +56,11 @@ export class AuthStack extends Stack {
     }
     const domainHost = `${this.userPoolDomain.domainName}.auth.${region}.amazoncognito.com`
     new StringParameter(this, 'UserPoolIdParameter', {
-      parameterName: `/${env}/shared/auth/user-pool-id`,
+      parameterName: `${ssmPrefix}/user-pool-id`,
       stringValue: this.userPool.userPoolId,
     })
     new StringParameter(this, 'UserPoolDomainParameter', {
-      parameterName: `/${env}/shared/auth/domain`,
+      parameterName: `${ssmPrefix}/domain`,
       stringValue: domainHost,
     })
     new CfnOutput(this, 'UserPoolId', { value: this.userPool.userPoolId })

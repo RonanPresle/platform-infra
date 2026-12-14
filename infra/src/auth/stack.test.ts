@@ -145,3 +145,40 @@ describe('AuthStack', () => {
     })
   })
 })
+
+describe('AuthStack as the preview pool', () => {
+  const config = {
+    account: '111111111111',
+    region: 'ca-central-1',
+    domainPrefix: 'rpsi-dev-preview',
+    groups: ['hikers-viewer', 'hikers-editor'],
+    env: 'dev' as const,
+  }
+  const template = () =>
+    Template.fromStack(
+      new AuthStack(new App(), 'test', {
+        config,
+        naming: { poolName: 'dev-platform-infra-preview-auth', ssmPrefix: '/dev/platform-infra/preview-auth' },
+      }),
+    )
+
+  it('names the pool <env>-platform-infra-preview-auth', () => {
+    template().hasResourceProperties('AWS::Cognito::UserPool', {
+      UserPoolName: 'dev-platform-infra-preview-auth',
+    })
+  })
+
+  it('uses its own domain prefix', () => {
+    template().hasResourceProperties('AWS::Cognito::UserPoolDomain', { Domain: 'rpsi-dev-preview' })
+  })
+
+  it('publishes the pool id and domain under /<env>/platform-infra/preview-auth', () => {
+    const t = template()
+    t.hasResourceProperties('AWS::SSM::Parameter', { Name: '/dev/platform-infra/preview-auth/user-pool-id' })
+    t.hasResourceProperties('AWS::SSM::Parameter', { Name: '/dev/platform-infra/preview-auth/domain' })
+  })
+
+  it('creates the same groups as the dev pool', () => {
+    template().resourceCountIs('AWS::Cognito::UserPoolGroup', 2)
+  })
+})
