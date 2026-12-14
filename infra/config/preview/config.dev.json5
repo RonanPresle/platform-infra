@@ -1,0 +1,4 @@
+// Overrides of config.json5 for the dev environment.
+{
+  repos: [],
+}
