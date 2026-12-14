@@ -8,6 +8,17 @@ runs:
       shell: bash
     - run: pnpm typecheck
       shell: bash
+    # The preview Guard rules are tested with `cfn-guard test`; the tests skip without the binary.
+    - run: |
+        set -euo pipefail
+        version=3.4.0
+        archive=cfn-guard-v3-x86_64-ubuntu-latest.tar.gz
+        curl -fsSL -o "$RUNNER_TEMP/$archive" "https://github.com/aws-cloudformation/cloudformation-guard/releases/download/$version/$archive"
+        echo "2abb404dfc4cd2d58fedbcc85231daaf85f33ab7d255ce329776e8a3080cf1c9  $RUNNER_TEMP/$archive" | sha256sum -c -
+        tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+        install -m755 "$RUNNER_TEMP/cfn-guard-v3-x86_64-ubuntu-latest/cfn-guard" /usr/local/bin/cfn-guard
+        cfn-guard --version
+      shell: bash
     - run: pnpm test
       shell: bash
     - run: pnpm --filter infra cdk:synth
