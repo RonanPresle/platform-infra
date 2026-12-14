@@ -1,11 +1,13 @@
 import { RemovalPolicy, Stack, type StackProps, Duration, Fn } from 'aws-cdk-lib'
-import { PolicyStatement, AnyPrincipal, Effect, ManagedPolicy, PolicyDocument, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam'
+import { PolicyStatement, AnyPrincipal, AccountPrincipal, OidcProviderNative, WebIdentityPrincipal, Effect, ManagedPolicy, PolicyDocument, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam'
 import { BlockPublicAccess, Bucket, BucketEncryption, ObjectOwnership } from 'aws-cdk-lib/aws-s3'
 import { StringParameter } from 'aws-cdk-lib/aws-ssm'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
 import type { PreviewConfig } from './config.ts'
 import { boundaryStatements, execRoleStatements, type Catalog } from './chain.ts'
+import { GITHUB_OIDC_HOST } from '../github-deploy-roles/stack.ts'
+import { cdkDeployStatements, githubRoleStatements, previewOidcConditions } from './deploy-roles.ts'
 import { previewAssetBucketName, previewBootstrapVersionParameter, previewChainRoleName } from './naming.ts'
 
 /** Version the CDK CLI reads as the deploy role; 30 satisfies the minimum (22 with session tags). */
@@ -80,8 +82,38 @@ export class PreviewStack extends Stack {
     else outside.addNotResources(...repos.map(({ repo }) => objects(repo)))
     this.assetBucket.addToResourcePolicy(outside)
 
-    for (const { repo, preview } of repos) {
+    const provider = OidcProviderNative.fromOidcProviderArn(
+      this,
+      'GithubOidcProvider',
+      `arn:${this.partition}:iam::${account}:oidc-provider/${GITHUB_OIDC_HOST}`,
+    )
+
+    for (const { repo, preview, owner, ownerId, repoId } of repos) {
       const { resourceTypes } = preview
+      new Role(this, `${repo}GithubRole`, {
+        roleName: previewChainRoleName(repo, 'github'),
+        assumedBy: new WebIdentityPrincipal(provider.oidcProviderArn, previewOidcConditions({ owner, ownerId, repo, repoId })),
+        inlinePolicies: {
+          AssumeChain: PolicyDocument.fromJson({
+            Version: '2012-10-17',
+            Statement: githubRoleStatements(repo, this.partition, account),
+          }),
+        },
+      })
+      new Role(this, `${repo}CdkDeployRole`, {
+        roleName: previewChainRoleName(repo, 'cdk-deploy'),
+        assumedBy: new AccountPrincipal(account).withConditions({
+          ArnEquals: { 'aws:PrincipalArn': Fn.sub(`arn:\${AWS::Partition}:iam::${account}:role/${previewChainRoleName(repo, 'github')}`) },
+        }),
+        inlinePolicies: {
+          Deploy: PolicyDocument.fromJson({
+            Version: '2012-10-17',
+            Statement: cdkDeployStatements({
+              repo, env, partition: this.partition, region, account, bucketArn: this.assetBucket.bucketArn,
+            }),
+          }),
+        },
+      })
       new Role(this, `${repo}CfnExecRole`, {
         roleName: previewChainRoleName(repo, 'cfn-exec'),
         assumedBy: new ServicePrincipal('cloudformation.amazonaws.com', {

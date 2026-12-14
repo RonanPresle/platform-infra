@@ -31,7 +31,8 @@ function synth(resourceTypes: string[]) {
   return Template.fromStack(stack)
 }
 
-const roleProps = (t: Template) => Object.values(t.findResources('AWS::IAM::Role'))[0]!.Properties
+const roleProps = (t: Template) =>
+  Object.values(t.findResources('AWS::IAM::Role')).find((r) => r.Properties.RoleName === 'preview-hikers-cfn-exec')!.Properties
 const execStatements = (t: Template): any[] => roleProps(t).Policies[0].PolicyDocument.Statement
 const boundary = (t: Template): any[] =>
   Object.values(t.findResources('AWS::IAM::ManagedPolicy'))[0]!.Properties.PolicyDocument.Statement
