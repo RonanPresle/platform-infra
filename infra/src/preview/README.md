@@ -59,8 +59,11 @@ One entry per CloudFormation type in `infra/src/preview/catalog/`; a repo opts i
 | Type | Exec role | Unscoped reads | Boundary (runtime) | Guard rules |
 | --- | --- | --- | --- | --- |
 | `AWS::DynamoDB::Table` | table management on `table/pr-*-<repo>-*` and its indexes | `dynamodb:ListTables` | data-plane actions on the same tables and indexes | `dynamodb_table_removable`: no `DeletionProtectionEnabled: true`, no `DeletionPolicy: Retain` (they would block teardown) |
+| `AWS::Lambda::Function` | `function:pr-*-<repo>-*`; `iam:PassRole` on `role/preview/<repo>/*` to Lambda only | none | log writes on `log-group:/aws/lambda/pr-*-<repo>-*` | `lambda_function_named` (explicit `pr-<n>-` name) |
+| `AWS::Lambda::Permission` | `function:pr-*-<repo>-*`, only `lambda:Principal` `apigateway.amazonaws.com` | none | none | `lambda_permission_principal` |
+| `AWS::Logs::LogGroup` | `log-group:/aws/lambda/pr-*-<repo>-*` | `logs:DescribeLogGroups` (no resource type in IAM) | none | `log_group_named` (explicit `/aws/lambda/pr-<n>-` name) |
 
-Catalog ARNs use `arn:*:dynamodb:*:*:` because the name patterns carry no partition, region or account.
+Catalog ARNs use `arn:*:<service>:*:*:` (for example `arn:*:dynamodb:*:*:`) because the name patterns carry no partition, region or account.
 
 ## OIDC and deploy roles, consumer contract (per repo)
 

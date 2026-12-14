@@ -1,5 +1,6 @@
 import { DYNAMODB_TABLE } from './dynamodb-table.ts'
 import { IAM_POLICY, IAM_ROLE } from './iam.ts'
+import { LAMBDA_FUNCTION, LAMBDA_PERMISSION, LOG_GROUP } from './lambda-logs.ts'
 import type { CatalogEntry } from './types.ts'
 
 export type { CatalogEntry, NamePatterns, PolicyStatementJson } from './types.ts'
@@ -9,4 +10,7 @@ export const PREVIEW_CATALOG: Readonly<Record<string, CatalogEntry>> = {
   'AWS::DynamoDB::Table': DYNAMODB_TABLE,
   'AWS::IAM::Policy': IAM_POLICY,
   'AWS::IAM::Role': IAM_ROLE,
+  'AWS::Lambda::Function': LAMBDA_FUNCTION,
+  'AWS::Lambda::Permission': LAMBDA_PERMISSION,
+  'AWS::Logs::LogGroup': LOG_GROUP,
 }
