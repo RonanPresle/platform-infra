@@ -1,7 +1,8 @@
 import { App } from 'aws-cdk-lib'
 import { Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
-import { filePublishStatements, previewTeardownSubs, teardownStatements } from './teardown-roles.ts'
+import { filePublishStatements } from './chain-statements.ts'
+import { previewTeardownSubs, teardownStatements } from './teardown-roles.ts'
 import { PreviewStack } from './stack.ts'
 
 const account = '111111111111'

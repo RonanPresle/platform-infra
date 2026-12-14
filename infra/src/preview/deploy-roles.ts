@@ -1,13 +1,7 @@
 import { commonWorkflowRef, GITHUB_OIDC_HOST } from '../github-oidc.ts'
 import type { PolicyStatementJson } from './catalog/index.ts'
-import { previewBootstrapVersionParameter, previewChainRoleName, previewStackPattern } from './naming.ts'
-
-export interface RepoIdentity {
-  owner: string
-  ownerId: string
-  repo: string
-  repoId: string
-}
+import { iamRole, passExecRole, previewStacksArn, requireExecRole, type RepoIdentity } from './chain-statements.ts'
+import { previewBootstrapVersionParameter, previewChainRoleName } from './naming.ts'
 
 const CFN_ACTIONS = [
   'cloudformation:CreateChangeSet',
@@ -30,8 +24,6 @@ const ROLE_ARN_ACTIONS = [
   'cloudformation:UpdateStack',
   'cloudformation:DeleteStack',
 ]
-
-export const iamRole = (partition: string, account: string, name: string) => `arn:${partition}:iam::${account}:role/${name}`
 
 /** The only token the preview OIDC role accepts: a deploy job of `preview-deploy.yml` in the `preview` environment. */
 export function previewOidcSub({ owner, ownerId, repo, repoId }: RepoIdentity): string {
@@ -74,29 +66,17 @@ export interface DeployPolicyInput {
 export function cdkDeployStatements(input: DeployPolicyInput): PolicyStatementJson[] {
   const { repo, env, partition, region, account, bucketArn } = input
   const execRole = iamRole(partition, account, previewChainRoleName(repo, 'cfn-exec'))
-  const stacks = `arn:${partition}:cloudformation:${region}:${account}:stack/${previewStackPattern(repo)}/*`
+  const stacks = previewStacksArn(partition, region, account, repo)
   return [
     { Effect: 'Allow', Action: CFN_ACTIONS, Resource: [stacks] },
-    // A missing key makes StringNotEquals false, so the Null guard closes that gap.
-    { Effect: 'Deny', Action: ROLE_ARN_ACTIONS, Resource: ['*'], Condition: { Null: { 'cloudformation:RoleArn': 'true' } } },
-    {
-      Effect: 'Deny',
-      Action: ROLE_ARN_ACTIONS,
-      Resource: ['*'],
-      Condition: { StringNotEquals: { 'cloudformation:RoleArn': execRole } },
-    },
+    ...requireExecRole(ROLE_ARN_ACTIONS, execRole),
     {
       Effect: 'Deny',
       Action: ['cloudformation:CreateChangeSet'],
       Resource: ['*'],
       Condition: { Null: { 'cloudformation:ImportResourceTypes': 'false' } },
     },
-    {
-      Effect: 'Allow',
-      Action: ['iam:PassRole'],
-      Resource: [execRole],
-      Condition: { StringEquals: { 'iam:PassedToService': 'cloudformation.amazonaws.com' } },
-    },
+    passExecRole(execRole),
     {
       Effect: 'Allow',
       Action: ['ssm:GetParameter'],

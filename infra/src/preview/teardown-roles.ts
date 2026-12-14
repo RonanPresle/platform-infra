@@ -1,7 +1,7 @@
 import { commonWorkflowRef, GITHUB_OIDC_HOST } from '../github-oidc.ts'
 import type { PolicyStatementJson } from './catalog/index.ts'
-import { iamRole, type RepoIdentity } from './deploy-roles.ts'
-import { previewChainRoleName, previewStackPattern } from './naming.ts'
+import { iamRole, passExecRole, previewStacksArn, requireExecRole, type RepoIdentity } from './chain-statements.ts'
+import { previewChainRoleName } from './naming.ts'
 
 /**
  * The only tokens `preview-<repo>-github-teardown` accepts: `preview-destroy.yml` on a PR closed without merging
@@ -36,43 +36,12 @@ export interface TeardownPolicyInput {
 /** Statements of `preview-<repo>-github-teardown`: delete preview stacks only, no S3. */
 export function teardownStatements({ repo, partition, region, account }: TeardownPolicyInput): PolicyStatementJson[] {
   const execRole = iamRole(partition, account, previewChainRoleName(repo, 'cfn-exec'))
-  const stacks = `arn:${partition}:cloudformation:${region}:${account}:stack/${previewStackPattern(repo)}/*`
+  const stacks = previewStacksArn(partition, region, account, repo)
   return [
     // ListStacks does not support resource-level permissions.
     { Effect: 'Allow', Action: ['cloudformation:ListStacks'], Resource: ['*'] },
     { Effect: 'Allow', Action: ['cloudformation:DescribeStacks', 'cloudformation:DeleteStack'], Resource: [stacks] },
-    // A missing key makes StringNotEquals false, so the Null guard closes that gap.
-    {
-      Effect: 'Deny',
-      Action: ['cloudformation:DeleteStack'],
-      Resource: ['*'],
-      Condition: { Null: { 'cloudformation:RoleArn': 'true' } },
-    },
-    {
-      Effect: 'Deny',
-      Action: ['cloudformation:DeleteStack'],
-      Resource: ['*'],
-      Condition: { StringNotEquals: { 'cloudformation:RoleArn': execRole } },
-    },
-    {
-      Effect: 'Allow',
-      Action: ['iam:PassRole'],
-      Resource: [execRole],
-      Condition: { StringEquals: { 'iam:PassedToService': 'cloudformation.amazonaws.com' } },
-    },
-  ]
-}
-
-/** Statements of `preview-<repo>-file-publish`: write only under the repo prefix. */
-export function filePublishStatements(repo: string, bucketArn: string): PolicyStatementJson[] {
-  return [
-    { Effect: 'Allow', Action: ['s3:GetBucketLocation'], Resource: [bucketArn] },
-    {
-      Effect: 'Allow',
-      Action: ['s3:ListBucket'],
-      Resource: [bucketArn],
-      Condition: { StringLike: { 's3:prefix': [`${repo}/*`] } },
-    },
-    { Effect: 'Allow', Action: ['s3:PutObject'], Resource: [`${bucketArn}/${repo}/*`] },
+    ...requireExecRole(['cloudformation:DeleteStack'], execRole),
+    passExecRole(execRole),
   ]
 }
