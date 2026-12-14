@@ -7,6 +7,8 @@
 - The asset bucket `<env>-platform-infra-preview-assets-<account>-<region short code>` (dev: `dev-platform-infra-preview-assets-288497659558-cac1`). One `<repo>/` prefix per repo in `infra/config/preview/`. SSE-S3, Block Public Access, `BucketOwnerEnforced`, TLS only, objects expire after 30 days, unfinished multipart uploads abort after 1 day, no versioning, kept (`RETAIN`) if the stack is deleted.
 - The bucket policy: writes under `<repo>/*` are denied unless from `role/preview-<repo>-file-publish`, writes outside every repo prefix are denied, and reads under `<repo>/*` are denied unless from that repo's `cdk-deploy`, `cfn-exec` or `file-publish` role. The roles do not have to exist yet.
 - The SSM String parameter `/<env>/platform-infra/preview/bootstrap-version`, set to `30`.
+- The Guard Hook `Private::Guard::PreviewGuard` (`PreviewGuardHook` in `guard-hook.ts`): account-wide, `FAIL` mode, filtered on stack names `pr-*`, `STACK` and `RESOURCE` targets for create, update and delete. It holds the type allowlist and the property rules. For now its rules file is empty: the generic rules come with #96. Hook admin actions and Hook resource types are denied in every repo's exec role and boundary.
+- The rules bucket `<env>-platform-infra-preview-rules-<account>-<region short code>`: versioned, SSE-S3, Block Public Access, TLS only, kept (`RETAIN`) on stack delete. A `BucketDeployment` writes `preview.guard`; the bucket policy denies every write except from that deployment's handler role. The Hook reads it through its own execution role (`hooks.cloudformation.amazonaws.com`, `aws:SourceAccount`). Rules must pass on delete invocations, or teardown gets stuck.
 
 ## Deploy
 

@@ -29,6 +29,13 @@ export function previewAssetBucketName(env: string, account: string, region: str
   return `${env}-platform-infra-preview-assets-${account}-${regionShortCode(region)}`
 }
 
+export function previewRulesBucketName(env: string, account: string, region: string | undefined): string {
+  return `${env}-platform-infra-preview-rules-${account}-${regionShortCode(region)}`
+}
+
+export const PREVIEW_HOOK_ALIAS = 'Private::Guard::PreviewGuard'
+export const PREVIEW_RULES_KEY = 'preview.guard'
+
 export function previewBootstrapVersionParameter(env: string): string {
   return `/${env}/platform-infra/preview/bootstrap-version`
 }
