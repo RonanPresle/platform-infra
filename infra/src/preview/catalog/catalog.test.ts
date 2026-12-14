@@ -4,8 +4,10 @@ import { PREVIEW_CATALOG, type CatalogEntry } from './index.ts'
 const patterns = { stack: 'pr-*-hikers', resource: 'pr-*-hikers-*', rolePath: 'role/preview/hikers/*' }
 
 describe('preview catalog', () => {
-  it('starts empty', () => {
-    expect(Object.keys(PREVIEW_CATALOG)).toEqual([])
+  it('has complete entries', () => {
+    for (const entry of Object.values(PREVIEW_CATALOG)) {
+      expect(entry.execRoleStatements(patterns).length).toBeGreaterThan(0)
+    }
   })
 
   it('requires all four parts of an entry', () => {

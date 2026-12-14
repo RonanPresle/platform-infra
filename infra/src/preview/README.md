@@ -43,6 +43,16 @@ GitHub OIDC role -> cdk-deploy role --PassRole--> preview-<repo>-cfn-exec (Cloud
 - `preview-<repo>-cfn-exec`: trusted only by `cloudformation.amazonaws.com` with `aws:SourceAccount`. Permissions: the types' exec statements, their explicit read-only actions on `*`, `s3:GetObject` on `<repo>/*` in the asset bucket, and `ssm:GetParameters` on `/<env>/platform-infra/*` and `/<env>/shared/*` (the dual read stays until #73 renames). No Hook or Type permissions.
 - `preview-<repo>-boundary` (managed policy): the types' runtime statements, then fixed Denies: `iam:*`, `sts:AssumeRole`, `organizations:*`, `cloudformation:*`, and tampering with the boundary policy itself.
 
+## Type catalog
+
+One entry per CloudFormation type in `infra/src/preview/catalog/`; a repo opts in through `resourceTypes`.
+
+| Type | Exec role | Unscoped reads | Boundary (runtime) | Guard rules |
+| --- | --- | --- | --- | --- |
+| `AWS::DynamoDB::Table` | table management on `table/pr-*-<repo>-*` and its indexes | `dynamodb:ListTables` | data-plane actions on the same tables and indexes | `dynamodb_table_removable`: no `DeletionProtectionEnabled: true`, no `DeletionPolicy: Retain` (they would block teardown) |
+
+Catalog ARNs use `arn:*:dynamodb:*:*:` because the name patterns carry no partition, region or account.
+
 ## OIDC and deploy roles, consumer contract (per repo)
 
 - `preview-<repo>-github`: trusts only the GitHub OIDC provider, `aud` `sts.amazonaws.com`, and this exact `sub` (`StringLike`):
