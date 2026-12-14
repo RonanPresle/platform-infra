@@ -52,7 +52,7 @@ describe('preview exec role', () => {
   })
 
   it('with an empty catalog list keeps only asset read and SSM read', () => {
-    const statements = execStatements(synth([]))
+    const statements = execStatements(synth([])).filter((s) => s.Effect === 'Allow')
     expect(statements.map((s) => s.Action)).toEqual(['s3:GetObject', 'ssm:GetParameters'])
     expect(JSON.stringify(statements)).toContain('/dev/platform-infra/*')
     expect(JSON.stringify(statements)).toContain('/dev/shared/*')
@@ -66,7 +66,7 @@ describe('preview exec role', () => {
     expect(statements).toContainEqual({
       Effect: 'Allow', Action: ['logs:DescribeLogGroups', 'dynamodb:ListTables'], Resource: '*',
     })
-    const actions = JSON.stringify(statements)
+    const actions = JSON.stringify(statements.filter((s) => s.Effect === 'Allow'))
     expect(actions).not.toMatch(/cloudformation:|RegisterType|ActivateType|SetTypeConfiguration/)
   })
 
@@ -91,4 +91,19 @@ describe('preview boundary', () => {
     expect(statements.slice(2).every((s) => s.Effect === 'Deny')).toBe(true)
     t.hasResourceProperties('AWS::IAM::ManagedPolicy', { ManagedPolicyName: 'preview-hikers-boundary' })
   })
+})
+
+describe('Hook lockout', () => {
+  const denies = (statements: any[]) => statements.filter((s) => s.Effect === 'Deny')
+  const hookActions = ['cloudformation:ActivateType', 'cloudformation:RegisterType', 'cloudformation:SetTypeConfiguration']
+
+  for (const [name, get] of [['exec role', execStatements], ['boundary', boundary]] as const) {
+    it(`denies Hook admin actions and Hook resource types in the ${name}`, () => {
+      const statements = denies(get(synth([])))
+      const actions = statements.flatMap((s) => [s.Action].flat())
+      for (const a of hookActions) expect(actions).toContain(a)
+      expect(JSON.stringify(statements)).toContain('AWS::CloudFormation::GuardHook')
+      expect(JSON.stringify(statements)).toContain('type/*')
+    })
+  }
 })

@@ -16,6 +16,36 @@ function entries(catalog: Catalog, resourceTypes: readonly string[]): CatalogEnt
   })
 }
 
+/** Hook admin actions (Hooks are CloudFormation types) and every type ARN: tier 1 to 3 roles never manage Hooks. */
+export const HOOK_ADMIN_ACTIONS = [
+  'cloudformation:ActivateType',
+  'cloudformation:DeactivateType',
+  'cloudformation:RegisterType',
+  'cloudformation:DeregisterType',
+  'cloudformation:SetTypeConfiguration',
+  'cloudformation:SetTypeDefaultVersion',
+  'cloudformation:PublishType',
+  'cloudformation:TestType',
+  'cloudformation:BatchDescribeTypeConfigurations',
+]
+
+/** Resource types that create or alter a Hook; denied through `cloudformation:ResourceTypes` where IAM can see it. */
+export const HOOK_RESOURCE_TYPES = ['AWS::CloudFormation::GuardHook', 'AWS::CloudFormation::LambdaHook', 'AWS::CloudFormation::HookVersion', 'AWS::CloudFormation::HookDefaultVersion', 'AWS::CloudFormation::HookTypeConfig', 'AWS::CloudFormation::TypeActivation']
+
+function hookDenyStatements(partition: string): PolicyStatementJson[] {
+  return [
+    { Effect: 'Deny', Action: HOOK_ADMIN_ACTIONS, Resource: ['*'] },
+    // Hook and type ARNs: no use, no tampering, whatever the action.
+    { Effect: 'Deny', Action: ['cloudformation:*'], Resource: [`arn:${partition}:cloudformation:*:*:type/*`] },
+    {
+      Effect: 'Deny',
+      Action: ['cloudformation:CreateStack', 'cloudformation:UpdateStack', 'cloudformation:CreateChangeSet'],
+      Resource: ['*'],
+      Condition: { 'ForAnyValue:StringLike': { 'cloudformation:ResourceTypes': HOOK_RESOURCE_TYPES } },
+    },
+  ]
+}
+
 export interface ExecPolicyInput {
   repo: string
   env: string
@@ -40,6 +70,7 @@ export function execRoleStatements(input: ExecPolicyInput): PolicyStatementJson[
     { Effect: 'Allow', Action: ['s3:GetObject'], Resource: [`${bucketArn}/${repo}/*`] },
     // Deploy-time SSM resolution; the dual read stays until #73 renames.
     { Effect: 'Allow', Action: ['ssm:GetParameters'], Resource: [ssm('platform-infra'), ssm('shared')] },
+    ...hookDenyStatements(partition),
   ]
 }
 
@@ -71,5 +102,6 @@ export function boundaryStatements(input: BoundaryInput): PolicyStatementJson[] 
       ],
       Resource: [boundaryArn],
     },
+    ...hookDenyStatements(partition),
   ]
 }
