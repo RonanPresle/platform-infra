@@ -1,8 +1,6 @@
-import type { NamePatterns, PolicyStatementJson } from './catalog/index.ts'
-import { PREVIEW_CATALOG, type CatalogEntry } from './catalog/index.ts'
+import type { Catalog, CatalogEntry, NamePatterns, PolicyStatementJson } from './catalog/index.ts'
+import { PREVIEW_CATALOG } from './catalog/index.ts'
 import { previewChainRoleName, previewResourcePattern, previewStackPattern, previewUserPoolIdReference } from './naming.ts'
-
-export type Catalog = Readonly<Record<string, CatalogEntry>>
 
 export function namePatterns(repo: string, env: string): NamePatterns {
   return {

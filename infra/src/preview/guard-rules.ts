@@ -1,12 +1,9 @@
-import { PREVIEW_CATALOG } from './catalog/index.ts'
-import type { Catalog } from './chain.ts'
+import { NOT_DELETE, PREVIEW_CATALOG, type Catalog } from './catalog/index.ts'
 
 export interface GuardRulesRepo {
   readonly repo: string
   readonly resourceTypes: readonly string[]
 }
-
-const NOT_DELETE = `HookContext.InvocationPoint != /^DELETE/`
 
 /** Escapes a literal for a Guard regex (`/.../`) and for the JSON-ish string it sits in. */
 function regexLiteral(value: string): string {

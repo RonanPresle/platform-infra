@@ -1,8 +1,6 @@
-import type { CatalogEntry, NamePatterns } from './types.ts'
+import { NOT_DELETE, type CatalogEntry, type NamePatterns } from './types.ts'
 
 const userPoolArn = (p: NamePatterns) => `arn:*:cognito-idp:*:*:userpool/${p.previewUserPoolId}`
-
-const NOT_DELETE = 'HookContext.InvocationPoint != /^DELETE/'
 
 // Callback and logout URLs: the preview API's URL, or localhost. A `Fn::Sub` string is judged on its literal text.
 const URL_PATTERN = '/^(https:\\/\\/[^\\/:]+\\.execute-api\\.[a-z0-9-]+\\.amazonaws\\.com(\\/.*)?|http:\\/\\/localhost(:[0-9]+)?(\\/.*)?)$/'

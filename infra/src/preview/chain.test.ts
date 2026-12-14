@@ -1,7 +1,7 @@
 import { App } from 'aws-cdk-lib'
 import { Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
-import type { Catalog } from './chain.ts'
+import type { Catalog } from './catalog/index.ts'
 import { PreviewStack } from './stack.ts'
 
 const account = '111111111111'

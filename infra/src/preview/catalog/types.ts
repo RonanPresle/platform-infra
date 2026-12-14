@@ -28,3 +28,9 @@ export interface CatalogEntry {
   /** CloudFormation Guard rules for the hook. */
   guardRules: string[]
 }
+
+/** Entries by CloudFormation resource type. */
+export type Catalog = Readonly<Record<string, CatalogEntry>>
+
+/** Guard condition that skips delete invocations of the Hook. */
+export const NOT_DELETE = 'HookContext.InvocationPoint != /^DELETE/'

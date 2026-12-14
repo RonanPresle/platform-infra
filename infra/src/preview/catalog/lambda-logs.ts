@@ -1,9 +1,7 @@
-import type { CatalogEntry, NamePatterns } from './types.ts'
+import { NOT_DELETE, type CatalogEntry, type NamePatterns } from './types.ts'
 
 const functionArn = (p: NamePatterns) => `arn:*:lambda:*:*:function:${p.resource}`
 const logGroupArn = (p: NamePatterns) => `arn:*:logs:*:*:log-group:/aws/lambda/${p.resource}`
-
-const NOT_DELETE = 'HookContext.InvocationPoint != /^DELETE/'
 
 /** `AWS::Lambda::Function`: scoped to `function:pr-*-<repo>-*`, with PassRole limited to the repo's preview role path. */
 export const LAMBDA_FUNCTION: CatalogEntry = {
