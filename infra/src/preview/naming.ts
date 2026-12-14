@@ -25,13 +25,12 @@ export function regionShortCode(region: string | undefined): string {
   return `${country}${DIRECTIONS[direction!]}${number}`
 }
 
-export function previewAssetBucketName(env: string, account: string, region: string | undefined): string {
-  return `${env}-platform-infra-preview-assets-${account}-${regionShortCode(region)}`
-}
+const previewBucketName = (kind: 'assets' | 'rules', env: string, account: string, region: string | undefined) =>
+  `${env}-platform-infra-preview-${kind}-${account}-${regionShortCode(region)}`
 
-export function previewRulesBucketName(env: string, account: string, region: string | undefined): string {
-  return `${env}-platform-infra-preview-rules-${account}-${regionShortCode(region)}`
-}
+export const previewAssetBucketName = (env: string, account: string, region: string | undefined) => previewBucketName('assets', env, account, region)
+
+export const previewRulesBucketName = (env: string, account: string, region: string | undefined) => previewBucketName('rules', env, account, region)
 
 export const PREVIEW_HOOK_ALIAS = 'Private::Guard::PreviewGuard'
 export const PREVIEW_RULES_KEY = 'preview.guard'
@@ -68,7 +67,17 @@ export function previewResourcePattern(repo: string): string {
 
 /** Path of roles a preview stack creates, with leading and trailing slash. */
 export function previewRolePath(repo: string, prNumber: number | string): string {
-  return `/preview/${repo}/pr-${prNumber}/`
+  return `${previewRolePathPrefix(repo)}pr-${prNumber}/`
+}
+
+/** Path shared by all roles of a repo's previews, with leading and trailing slash. */
+export function previewRolePathPrefix(repo: string): string {
+  return `/preview/${repo}/`
+}
+
+/** IAM resource pattern (after `arn:*:iam::*:`) of every role a repo's previews create. */
+export function previewRoleResourcePattern(repo: string): string {
+  return `role${previewRolePathPrefix(repo)}*`
 }
 
 /** Exact stack-name check; IAM `*` also matches dashes, so wildcards alone are not enough. */

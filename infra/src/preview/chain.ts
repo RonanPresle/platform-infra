@@ -1,12 +1,12 @@
 import type { Catalog, CatalogEntry, NamePatterns, PolicyStatementJson } from './catalog/index.ts'
 import { PREVIEW_CATALOG } from './catalog/index.ts'
-import { previewChainRoleName, previewResourcePattern, previewStackPattern, previewUserPoolIdReference } from './naming.ts'
+import { previewChainRoleName, previewResourcePattern, previewRoleResourcePattern, previewStackPattern, previewUserPoolIdReference } from './naming.ts'
 
 export function namePatterns(repo: string, env: string): NamePatterns {
   return {
     stack: previewStackPattern(repo),
     resource: previewResourcePattern(repo),
-    rolePath: `role/preview/${repo}/*`,
+    rolePath: previewRoleResourcePattern(repo),
     previewUserPoolId: previewUserPoolIdReference(env),
   }
 }
