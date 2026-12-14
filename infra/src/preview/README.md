@@ -101,3 +101,22 @@ new DefaultStackSynthesizer({
 ```
 
 Also turn version reporting off (context `aws:cdk:version-reporting: false`), so no `CDKMetadata` resource or bootstrap version rule is added.
+
+## Residual risks
+
+Previews run in the `dev` account, so these risks are accepted. They come from [#69](https://github.com/RonanPresle/platform-infra/issues/69) (1-6) and [#71](https://github.com/RonanPresle/platform-infra/issues/71) (7-8). The tier model is in [ADR 0001](../../../docs/adr/0001-privilege-tiers-for-deploy-roles.md).
+
+1. **Cross-PR interference (#69).** A PR can change, poison or delete another PR's preview of the same repo, because IAM can't enforce the PR number after role chaining.
+2. **Wide reads (#69).** The exec role has read-only Describe/List access on `*`, limited to the actions the catalog lists.
+3. **Preview Lambdas (#69).** They can do anything the boundary allows on any `pr-*-<repo>-*` resource.
+4. **Cognito pool-level access (#69).** Deferred to [#70](https://github.com/RonanPresle/platform-infra/issues/70), which scopes a preview to its own app client and branding.
+5. **`UpdateCleanup` deletes skip the Hook (#69).** This is harmless, because the exec role still limits deletes to `pr-*` resources.
+6. **Trusted `main` branches (#69).** Until [#73](https://github.com/RonanPresle/platform-infra/issues/73) lands, the guarantees assume Hikers `main` and platform-infra `main` stay trusted.
+7. **Preview isolation rests on the workflow (#71).** IAM can't tie the `*` in `refs/pull/*/merge` to a stack name. The workflow builds the stack name from the event, which holds only while no PR code runs in the job that holds credentials.
+8. **E2E job reads test credentials (#71).** It runs PR code, so a PR can read the preview test user's credentials. That user exists only in the preview pool.
+
+### Guarantees that wait on #73
+
+- Hikers and platform-infra `main` stay trusted (risk 6).
+- The Guard rules zip briefly sits in the admin bootstrap bucket, when the `BucketDeployment` stages it before writing it to the rules bucket.
+- The dual SSM read: exec and deploy roles read both `/<env>/platform-infra/*` and `/<env>/shared/*` until #73 renames the parameters.
