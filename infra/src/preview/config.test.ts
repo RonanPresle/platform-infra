@@ -56,6 +56,19 @@ describe('preview config', () => {
     expect(msgs.join()).toContain('"foo-hikers" collides with "hikers"')
   })
 
+  it('rejects an infix collision', () => {
+    const msgs = messages([{ ...repo, repo: 'a' }, { ...repo, repo: 'b-a-c', repoId: '2' }])
+    expect(msgs.join()).toContain('"b-a-c" collides with "a"')
+  })
+
+  it.each(['*', 'a.b', 'A', 'a_b', '-a', 'a-', 'a--b', ''])('rejects repo name %j', (name) => {
+    expect(parse([{ ...repo, repo: name }]).success).toBe(false)
+  })
+
+  it.each(['*', 'a.b', 'a b', '-a', 'a--b'])('rejects owner name %j', (name) => {
+    expect(parse([{ ...repo, owner: name }]).success).toBe(false)
+  })
+
   it('accepts repo names that merely share letters', () => {
     expect(parse([repo, { ...repo, repo: 'hikersx', repoId: '2' }]).success).toBe(true)
   })
