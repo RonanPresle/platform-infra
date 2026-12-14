@@ -6,7 +6,7 @@ function repoOf(p: NamePatterns): string {
   return p.rolePath.split('/')[2]!
 }
 
-const rolesArn = (p: NamePatterns) => `arn:aws:iam::*:${p.rolePath}`
+const rolesArn = (p: NamePatterns) => `arn:*:iam::*:${p.rolePath}`
 
 /** Every mutation of a role's trust, policies or boundary needs the repo's boundary on the role. */
 function withBoundary(p: NamePatterns, actions: string[]): PolicyStatementJson {
@@ -14,7 +14,7 @@ function withBoundary(p: NamePatterns, actions: string[]): PolicyStatementJson {
     Effect: 'Allow',
     Action: actions,
     Resource: [rolesArn(p)],
-    Condition: { StringEquals: { 'iam:PermissionsBoundary': `arn:aws:iam::*:policy/${previewChainRoleName(repoOf(p), 'boundary')}` } },
+    Condition: { StringEquals: { 'iam:PermissionsBoundary': `arn:*:iam::*:policy/${previewChainRoleName(repoOf(p), 'boundary')}` } },
   }
 }
 
@@ -27,7 +27,13 @@ export const IAM_ROLE: CatalogEntry = {
       Action: ['iam:DeleteRole', 'iam:DetachRolePolicy', 'iam:GetRole', 'iam:ListAttachedRolePolicies', 'iam:ListRolePolicies', 'iam:TagRole', 'iam:UntagRole', 'iam:UpdateRole'],
       Resource: [rolesArn(p)],
     },
-    { Effect: 'Allow', Action: ['iam:PassRole'], Resource: [rolesArn(p)] },
+    // Lambda is the only catalog service that takes a preview role; the Lambda entry carries the same condition.
+    {
+      Effect: 'Allow',
+      Action: ['iam:PassRole'],
+      Resource: [rolesArn(p)],
+      Condition: { StringEquals: { 'iam:PassedToService': 'lambda.amazonaws.com' } },
+    },
   ],
   readOnlyActions: [],
   // The boundary denies iam:*: preview code never touches IAM at runtime.

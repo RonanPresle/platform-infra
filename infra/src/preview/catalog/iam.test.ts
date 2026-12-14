@@ -13,8 +13,8 @@ const hasGuard = spawnSync(GUARD, ['--version']).status === 0
 const types = ['AWS::IAM::Role', 'AWS::IAM::Policy']
 const exec = () =>
   execRoleStatements({ repo: 'hikers', env: 'dev', partition: 'aws', region: 'ca-central-1', account: '111111111111', bucketArn: 'arn:aws:s3:::b', resourceTypes: types })
-const BOUNDARY = 'arn:aws:iam::*:policy/preview-hikers-boundary'
-const ROLES = 'arn:aws:iam::*:role/preview/hikers/*'
+const BOUNDARY = 'arn:*:iam::*:policy/preview-hikers-boundary'
+const ROLES = 'arn:*:iam::*:role/preview/hikers/*'
 const iamStatements = () => exec().filter((s) => s.Action.some((a) => a.startsWith('iam:')))
 const actionsOf = (s: { Action: string[] }[]) => s.flatMap((x) => x.Action)
 
@@ -40,7 +40,9 @@ describe('IAM catalog entries', () => {
 
   it('limits PassRole to roles under the path', () => {
     const pass = iamStatements().filter((s) => s.Action.includes('iam:PassRole'))
-    expect(pass).toEqual([{ Effect: 'Allow', Action: ['iam:PassRole'], Resource: [ROLES] }])
+    expect(pass).toEqual([
+      { Effect: 'Allow', Action: ['iam:PassRole'], Resource: [ROLES], Condition: { StringEquals: { 'iam:PassedToService': 'lambda.amazonaws.com' } } },
+    ])
   })
 
   it('grants nothing beyond the path and adds no unscoped reads or runtime statements', () => {
