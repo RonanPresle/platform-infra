@@ -1,0 +1,28 @@
+// Overrides of config.json5 for the dev environment.
+{
+  repos: [
+    {
+      owner: 'RonanPresle',
+      ownerId: '4003829',
+      repo: 'hikers',
+      repoId: '1418184511',
+      preview: {
+        resourceTypes: [
+          'AWS::Lambda::Function',
+          'AWS::Lambda::Permission',
+          'AWS::Logs::LogGroup',
+          'AWS::DynamoDB::Table',
+          'AWS::IAM::Role',
+          'AWS::IAM::Policy',
+          'AWS::ApiGatewayV2::Api',
+          'AWS::ApiGatewayV2::Integration',
+          'AWS::ApiGatewayV2::Route',
+          'AWS::ApiGatewayV2::Authorizer',
+          'AWS::ApiGatewayV2::Stage',
+          'AWS::Cognito::UserPoolClient',
+          'AWS::Cognito::ManagedLoginBranding',
+        ],
+      },
+    },
+  ],
+}
