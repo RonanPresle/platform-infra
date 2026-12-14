@@ -27,10 +27,20 @@ describe('Guard Hook', () => {
       FailureMode: 'FAIL',
       HookStatus: 'ENABLED',
       StackFilters: { FilteringCriteria: 'ALL', StackNames: { Include: ['pr-*'] } },
-      TargetFilters: Match.objectLike({ Actions: ['CREATE', 'UPDATE', 'DELETE'], Targets: Match.arrayWith([{ Action: 'DELETE', InvocationPoint: 'PRE_PROVISION', TargetName: 'STACK' }]) }),
+      TargetFilters: { Targets: Match.anyValue() },
       TargetOperations: ['STACK', 'RESOURCE'],
       RuleLocation: { Uri: Match.anyValue() },
     })
+  })
+
+  it('targets stacks and resources for create, update and delete, without Actions/InvocationPoints', () => {
+    const [hook] = Object.values(template.findResources('AWS::CloudFormation::GuardHook'))
+    const filters = hook!.Properties.TargetFilters
+    expect(Object.keys(filters)).toEqual(['Targets'])
+    for (const action of ['CREATE', 'UPDATE', 'DELETE'])
+      for (const TargetName of ['STACK', 'AWS::*'])
+        expect(filters.Targets).toContainEqual({ Action: action, InvocationPoint: 'PRE_PROVISION', TargetName })
+    expect(filters.Targets).toHaveLength(6)
   })
 
   it('reads the empty rules file from the rules bucket and waits for the deployment', () => {

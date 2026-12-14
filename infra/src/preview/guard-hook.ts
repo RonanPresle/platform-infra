@@ -73,9 +73,8 @@ export class PreviewGuardHook extends Construct {
       hookStatus: 'ENABLED',
       ruleLocation: { uri: `s3://${this.rulesBucket.bucketName}/${PREVIEW_RULES_KEY}` },
       stackFilters: { filteringCriteria: 'ALL', stackNames: { include: ['pr-*'] } },
+      // Schema: either `targets` or `actions` + `invocationPoints`, never both (cfn-lint F3018).
       targetFilters: {
-        actions: HOOK_ACTIONS,
-        invocationPoints: ['PRE_PROVISION'],
         targets: HOOK_ACTIONS.flatMap((action) =>
           ['STACK', 'AWS::*'].map((targetName) => ({ action, invocationPoint: 'PRE_PROVISION', targetName })),
         ),
