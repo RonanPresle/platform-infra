@@ -1,4 +1,4 @@
-import { commonWorkflowRef, GITHUB_OIDC_HOST } from '../github-deploy-roles/stack.ts'
+import { commonWorkflowRef, GITHUB_OIDC_HOST } from '../github-oidc.ts'
 import type { PolicyStatementJson } from './catalog/index.ts'
 import { iamRole, type RepoIdentity } from './deploy-roles.ts'
 import { previewChainRoleName, previewStackPattern } from './naming.ts'

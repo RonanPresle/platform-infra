@@ -11,18 +11,12 @@ import {
 } from 'aws-cdk-lib/aws-iam'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
+import { commonWorkflowRef, GITHUB_OIDC_HOST } from '../github-oidc.ts'
 import { stackName } from '../naming.ts'
 import type { GithubDeployRole, GithubDeployRolesConfig } from './config.ts'
 
-export const GITHUB_OIDC_HOST = 'token.actions.githubusercontent.com'
-const COMMON_WORKFLOWS_PATH = 'RonanPresle/rpsi-common/.github/workflows'
-const COMMON_WORKFLOWS_REF = 'refs/heads/main'
 // Default qualifier used by AWS CDK bootstrap stacks when none is customized.
 const CDK_BOOTSTRAP_QUALIFIER = 'hnb659fds'
-
-export function commonWorkflowRef(workflow: string): string {
-  return `job_workflow_ref:${COMMON_WORKFLOWS_PATH}/${workflow}@${COMMON_WORKFLOWS_REF}`
-}
 
 export interface GithubDeployRolesStackProps extends StackProps {
   readonly config: GithubDeployRolesConfig & { env: Environment }
