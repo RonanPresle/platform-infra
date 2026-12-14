@@ -29,6 +29,15 @@ pnpm cdk:admin:deploy   # cdk deploy -a "node bin/admin.ts" -c env=dev --output 
 
 The stack uses the standard `cdk-hnb659fds-*` bootstrap of the account, so `dev` must be bootstrapped.
 
+## Catalog types
+
+Entries live in `infra/src/preview/catalog/`; a repo lists the ones it may use in `preview.resourceTypes`.
+
+| Type | Exec role | Boundary runtime | Guard rules |
+|---|---|---|---|
+| `AWS::IAM::Role` | `CreateRole`, `AttachRolePolicy`, `UpdateAssumeRolePolicy` on `role/preview/<repo>/*` only with `iam:PermissionsBoundary` = `preview-<repo>-boundary`; delete, detach, get, list, tag, update without it; `PassRole` only for roles under the path | none (`iam:*` is denied) | `iam_role_boundary`: the role's `PermissionsBoundary` is `preview-<repo>-boundary` (repo from the stack name); skipped on delete |
+| `AWS::IAM::Policy` | `PutRolePolicy`, `DeleteRolePolicy` under the same boundary condition; `GetRolePolicy` | none | none (the role path and boundary are enforced by the IAM entry and `role_path`) |
+
 ## Exec role and boundary (per repo)
 
 Generated from the catalog (`infra/src/preview/catalog/`) and each repo's `preview.resourceTypes` in `infra/config/preview/`. With an empty list only the fixed parts remain.
