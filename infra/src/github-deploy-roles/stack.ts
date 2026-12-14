@@ -11,6 +11,7 @@ import {
 } from 'aws-cdk-lib/aws-iam'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
+import { stackName } from '../naming.ts'
 import type { GithubDeployRole, GithubDeployRolesConfig } from './config.ts'
 
 const GITHUB_OIDC_HOST = 'token.actions.githubusercontent.com'
@@ -67,6 +68,14 @@ const bootstrapVersionParamArn = (account: string, region: string) =>
 const allow = (actions: string[], resources: string[], conditions?: Record<string, unknown>) =>
   new PolicyStatement({ actions, resources, conditions })
 
+// CD deploys these stacks by exact name. `<env>-platform-infra-preview` (admin-only) must never be listed.
+const platformInfraDeployableStacks = (env: Environment): string[] => [
+  stackName(env, 'github-oidc-provider'),
+  stackName(env, 'github-deploy-roles'),
+  stackName(env, 'auth'),
+  `${env}-platform-infra-preview-auth`,
+]
+
 function cfnExecPolicy(account: string, region: string, env: Environment): PolicyDocument {
   return new PolicyDocument({
     statements: [
@@ -96,7 +105,10 @@ function cfnExecPolicy(account: string, region: string, env: Environment): Polic
       allow([
         'ssm:PutParameter', 'ssm:DeleteParameter', 'ssm:GetParameters',
         'ssm:AddTagsToResource', 'ssm:RemoveTagsFromResource', 'ssm:ListTagsForResource',
-      ], [`arn:aws:ssm:${region}:${account}:parameter/${env}/shared/auth/*`]),
+      ], [
+        `arn:aws:ssm:${region}:${account}:parameter/${env}/shared/auth/*`,
+        `arn:aws:ssm:${region}:${account}:parameter/${env}/platform-infra/preview-auth/*`,
+      ]),
     ],
   })
 }
@@ -110,7 +122,7 @@ function cdkDeployPolicy(account: string, region: string, env: Environment): Pol
         'cloudformation:DescribeChangeSet', 'cloudformation:DescribeStackEvents', 'cloudformation:DescribeStackResources',
         'cloudformation:DescribeStacks', 'cloudformation:ExecuteChangeSet', 'cloudformation:GetTemplate',
         'cloudformation:ListStackResources',
-      ], [`arn:aws:cloudformation:${region}:${account}:stack/${env}-shared-*/*`]),
+      ], platformInfraDeployableStacks(env).map((name) => `arn:aws:cloudformation:${region}:${account}:stack/${name}/*`)),
       allow(['iam:PassRole'], [roleArn(account, platformInfraCfnExecRoleName(env))], {
         StringEquals: { 'iam:PassedToService': 'cloudformation.amazonaws.com' },
       }),

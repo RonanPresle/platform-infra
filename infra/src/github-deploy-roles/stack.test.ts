@@ -1,6 +1,6 @@
 import { App } from 'aws-cdk-lib'
 import { Match, Template } from 'aws-cdk-lib/assertions'
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { GithubDeployRole } from './config.ts'
 import { GithubDeployRolesStack } from './stack.ts'
 
@@ -218,7 +218,10 @@ describe('GithubDeployRolesStack', () => {
         stmt([
           'ssm:PutParameter', 'ssm:DeleteParameter', 'ssm:GetParameters',
           'ssm:AddTagsToResource', 'ssm:RemoveTagsFromResource', 'ssm:ListTagsForResource',
-        ], 'arn:aws:ssm:ca-central-1:111111111111:parameter/dev/shared/auth/*'),
+        ], [
+          'arn:aws:ssm:ca-central-1:111111111111:parameter/dev/shared/auth/*',
+          'arn:aws:ssm:ca-central-1:111111111111:parameter/dev/platform-infra/preview-auth/*',
+        ]),
       ]),
     })
   })
@@ -243,7 +246,12 @@ describe('GithubDeployRolesStack', () => {
           'cloudformation:DescribeChangeSet', 'cloudformation:DescribeStackEvents', 'cloudformation:DescribeStackResources',
           'cloudformation:DescribeStacks', 'cloudformation:ExecuteChangeSet', 'cloudformation:GetTemplate',
           'cloudformation:ListStackResources',
-        ], 'arn:aws:cloudformation:ca-central-1:111111111111:stack/dev-shared-*/*'),
+        ], [
+          'dev-shared-github-oidc-provider',
+          'dev-shared-github-deploy-roles',
+          'dev-shared-auth',
+          'dev-platform-infra-preview-auth',
+        ].map((name) => `arn:aws:cloudformation:ca-central-1:111111111111:stack/${name}/*`)),
         stmt('iam:PassRole', roleArn('dev-platform-infra-cfn-exec'), {
           StringEquals: { 'iam:PassedToService': 'cloudformation.amazonaws.com' },
         }),
@@ -254,6 +262,13 @@ describe('GithubDeployRolesStack', () => {
         ]),
       ]),
     })
+  })
+
+  it('never reaches the admin-only preview stack', () => {
+    const roles = synth([platformInfraDeploy]).findResources('AWS::IAM::Role', { Properties: { RoleName: 'dev-platform-infra-cdk-deploy' } })
+    const arns = JSON.stringify(roles)
+    expect(arns).not.toMatch(/stack\/dev-platform-infra-preview\//)
+    expect(arns).not.toMatch(/stack\/dev-\*|stack\/\*|platform-infra-\*/)
   })
 
   it('outputs the cdk deploy role arn', () => {
