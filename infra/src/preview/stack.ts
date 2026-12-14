@@ -10,6 +10,7 @@ import { GITHUB_OIDC_HOST } from '../github-deploy-roles/stack.ts'
 import { cdkDeployStatements, githubRoleStatements, previewOidcConditions } from './deploy-roles.ts'
 import { filePublishStatements, previewTeardownConditions, teardownStatements } from './teardown-roles.ts'
 import { PreviewGuardHook } from './guard-hook.ts'
+import { generatePreviewRules } from './guard-rules.ts'
 import { previewAssetBucketName, previewBootstrapVersionParameter, previewChainRoleName } from './naming.ts'
 
 /** Version the CDK CLI reads as the deploy role; 30 satisfies the minimum (22 with session tags). */
@@ -162,7 +163,10 @@ export class PreviewStack extends Stack {
       })
     }
 
-    new PreviewGuardHook(this, 'GuardHook', { env, account, region })
+    new PreviewGuardHook(this, 'GuardHook', {
+      env, account, region,
+      rules: generatePreviewRules(repos.map(({ repo, preview }) => ({ repo, resourceTypes: preview.resourceTypes })), props.catalog),
+    })
 
     new StringParameter(this, 'BootstrapVersion', {
       parameterName: previewBootstrapVersionParameter(env),

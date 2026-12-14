@@ -10,12 +10,11 @@ export interface PreviewGuardHookProps {
   readonly env: string
   readonly account: string
   readonly region: string | undefined
+  /** Content of the rules file, see guard-rules.ts. */
+  readonly rules: string
 }
 
 const HOOK_ACTIONS = ['CREATE', 'UPDATE', 'DELETE']
-
-/** Content of the rules file; the generic rules arrive with #96. */
-export const EMPTY_RULES = '# Generic preview rules: added by #96.\n'
 
 /** Account-wide Guard Hook (FAIL mode, `pr-*` stacks) and the versioned bucket holding its rules. */
 export class PreviewGuardHook extends Construct {
@@ -25,7 +24,7 @@ export class PreviewGuardHook extends Construct {
 
   constructor(scope: Construct, id: string, props: PreviewGuardHookProps) {
     super(scope, id)
-    const { env, account, region } = props
+    const { env, account, region, rules } = props
 
     this.rulesBucket = new Bucket(this, 'RulesBucket', {
       bucketName: previewRulesBucketName(env, account, region),
@@ -55,7 +54,7 @@ export class PreviewGuardHook extends Construct {
 
     const deployment = new BucketDeployment(this, 'RulesDeployment', {
       destinationBucket: this.rulesBucket,
-      sources: [Source.data(PREVIEW_RULES_KEY, EMPTY_RULES)],
+      sources: [Source.data(PREVIEW_RULES_KEY, rules)],
       role: this.deploymentRole,
       prune: false,
     })
