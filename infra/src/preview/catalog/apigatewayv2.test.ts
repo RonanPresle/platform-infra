@@ -7,7 +7,7 @@ import { APIGATEWAY_V2, APIGATEWAY_V2_TYPES } from './apigatewayv2.ts'
 import { PREVIEW_CATALOG } from './index.ts'
 import { boundaryStatements, execRoleStatements } from '../chain.ts'
 
-const patterns = { stack: 'pr-*-hikers', resource: 'pr-*-hikers-*', rolePath: 'role/preview/hikers/*' }
+const patterns = { stack: 'pr-*-hikers', resource: 'pr-*-hikers-*', rolePath: 'role/preview/hikers/*', previewUserPoolId: 'POOL' }
 
 describe('ApiGatewayV2 catalog entry', () => {
   it('is registered for all five types', () => {
@@ -34,7 +34,7 @@ describe('ApiGatewayV2 catalog entry', () => {
     const input = { repo: 'hikers', env: 'dev', partition: 'aws', region: 'ca-central-1', account: '111111111111', bucketArn: 'arn:aws:s3:::b', resourceTypes: [...APIGATEWAY_V2_TYPES] }
     const stmts = execRoleStatements(input).filter((s) => s.Action.includes('apigateway:GET'))
     expect(stmts).toHaveLength(1)
-    expect(boundaryStatements({ repo: 'hikers', partition: 'aws', account: '111111111111', resourceTypes: [...APIGATEWAY_V2_TYPES] }).some((s) => s.Action.some((a) => a.startsWith('apigateway')))).toBe(false)
+    expect(boundaryStatements({ repo: 'hikers', env: 'dev', partition: 'aws', account: '111111111111', resourceTypes: [...APIGATEWAY_V2_TYPES] }).some((s) => s.Action.some((a) => a.startsWith('apigateway')))).toBe(false)
   })
 })
 

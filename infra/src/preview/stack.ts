@@ -158,7 +158,7 @@ export class PreviewStack extends Stack {
         managedPolicyName: previewChainRoleName(repo, 'boundary'),
         document: PolicyDocument.fromJson({
           Version: '2012-10-17',
-          Statement: boundaryStatements({ repo, partition: this.partition, account, resourceTypes, catalog: props.catalog }),
+          Statement: boundaryStatements({ repo, env, partition: this.partition, account, resourceTypes, catalog: props.catalog }),
         }),
       })
     }

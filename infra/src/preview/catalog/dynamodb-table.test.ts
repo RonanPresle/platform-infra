@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { PREVIEW_CATALOG } from './index.ts'
 import { DYNAMODB_TABLE } from './dynamodb-table.ts'
 
-const patterns = { stack: 'pr-*-hikers', resource: 'pr-*-hikers-*', rolePath: 'role/preview/hikers/*' }
+const patterns = { stack: 'pr-*-hikers', resource: 'pr-*-hikers-*', rolePath: 'role/preview/hikers/*', previewUserPoolId: 'POOL' }
 const arns = ['arn:*:dynamodb:*:*:table/pr-*-hikers-*', 'arn:*:dynamodb:*:*:table/pr-*-hikers-*/index/*']
 
 describe('DynamoDB table catalog entry', () => {

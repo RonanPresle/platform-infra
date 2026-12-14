@@ -13,6 +13,8 @@ export interface NamePatterns {
   resource: string
   /** IAM role resource pattern, e.g. `role/preview/hikers/*`. */
   rolePath: string
+  /** Id of the shared preview Cognito pool: a deploy-time SSM dynamic reference (see ../naming.ts). */
+  previewUserPoolId: string
 }
 
 /** What one CloudFormation resource type contributes to a repo's preview chain. */

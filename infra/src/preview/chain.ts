@@ -1,11 +1,16 @@
 import type { NamePatterns, PolicyStatementJson } from './catalog/index.ts'
 import { PREVIEW_CATALOG, type CatalogEntry } from './catalog/index.ts'
-import { previewChainRoleName, previewResourcePattern, previewStackPattern } from './naming.ts'
+import { previewChainRoleName, previewResourcePattern, previewStackPattern, previewUserPoolIdReference } from './naming.ts'
 
 export type Catalog = Readonly<Record<string, CatalogEntry>>
 
-export function namePatterns(repo: string): NamePatterns {
-  return { stack: previewStackPattern(repo), resource: previewResourcePattern(repo), rolePath: `role/preview/${repo}/*` }
+export function namePatterns(repo: string, env: string): NamePatterns {
+  return {
+    stack: previewStackPattern(repo),
+    resource: previewResourcePattern(repo),
+    rolePath: `role/preview/${repo}/*`,
+    previewUserPoolId: previewUserPoolIdReference(env),
+  }
 }
 
 function entries(catalog: Catalog, resourceTypes: readonly string[]): CatalogEntry[] {
@@ -63,7 +68,7 @@ export interface ExecPolicyInput {
 export function execRoleStatements(input: ExecPolicyInput): PolicyStatementJson[] {
   const { repo, env, partition, region, account, bucketArn, resourceTypes, catalog = PREVIEW_CATALOG } = input
   const selected = entries(catalog, resourceTypes)
-  const patterns = namePatterns(repo)
+  const patterns = namePatterns(repo, env)
   const reads = [...new Set(selected.flatMap((e) => e.readOnlyActions))]
   const ssm = (path: string) => `arn:${partition}:ssm:${region}:${account}:parameter/${env}/${path}/*`
   return [
@@ -78,6 +83,7 @@ export function execRoleStatements(input: ExecPolicyInput): PolicyStatementJson[
 
 export interface BoundaryInput {
   repo: string
+  env: string
   partition: string
   account: string
   resourceTypes: readonly string[]
@@ -86,8 +92,8 @@ export interface BoundaryInput {
 
 /** Boundary statements: union of runtime statements, then fixed Denies. */
 export function boundaryStatements(input: BoundaryInput): PolicyStatementJson[] {
-  const { repo, partition, account, resourceTypes, catalog = PREVIEW_CATALOG } = input
-  const patterns = namePatterns(repo)
+  const { repo, env, partition, account, resourceTypes, catalog = PREVIEW_CATALOG } = input
+  const patterns = namePatterns(repo, env)
   const boundaryArn = `arn:${partition}:iam::${account}:policy/${previewChainRoleName(repo, 'boundary')}`
   return [
     ...entries(catalog, resourceTypes).flatMap((e) => e.runtimeStatements(patterns)),

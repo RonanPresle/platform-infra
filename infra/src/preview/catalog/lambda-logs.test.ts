@@ -20,7 +20,7 @@ const exec = execRoleStatements({
   bucketArn: 'arn:aws:s3:::assets',
   resourceTypes: types,
 })
-const boundary = boundaryStatements({ repo: 'hikers', partition: 'aws', account: '111111111111', resourceTypes: types })
+const boundary = boundaryStatements({ repo: 'hikers', env: 'dev', partition: 'aws', account: '111111111111', resourceTypes: types })
 
 describe('lambda and log group catalog entries', () => {
   it('scope the exec role to pr-*-<repo>-* functions and /aws/lambda/ log groups', () => {

@@ -46,7 +46,7 @@ describe('IAM catalog entries', () => {
   it('grants nothing beyond the path and adds no unscoped reads or runtime statements', () => {
     for (const s of iamStatements()) expect(s.Resource).toEqual([ROLES])
     expect(PREVIEW_CATALOG['AWS::IAM::Role']!.readOnlyActions).toEqual([])
-    expect(boundaryStatements({ repo: 'hikers', partition: 'aws', account: '1', resourceTypes: types }).filter((s) => s.Effect === 'Allow')).toEqual([])
+    expect(boundaryStatements({ repo: 'hikers', env: 'dev', partition: 'aws', account: '1', resourceTypes: types }).filter((s) => s.Effect === 'Allow')).toEqual([])
   })
 })
 

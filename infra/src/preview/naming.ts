@@ -40,6 +40,16 @@ export function previewBootstrapVersionParameter(env: string): string {
   return `/${env}/platform-infra/preview/bootstrap-version`
 }
 
+/** SSM parameter that holds the id of the shared preview Cognito pool (published by `<env>-platform-infra-preview-auth`). */
+export function previewUserPoolIdParameter(env: string): string {
+  return `/${env}/platform-infra/preview-auth/user-pool-id`
+}
+
+/** CloudFormation resolves it when the roles stack deploys, so replacing the pool means redeploying the roles. */
+export function previewUserPoolIdReference(env: string): string {
+  return `{{resolve:ssm:${previewUserPoolIdParameter(env)}}}`
+}
+
 export const PREVIEW_CHAIN_ROLES = ['github', 'github-teardown', 'cdk-deploy', 'cfn-exec', 'file-publish', 'boundary'] as const
 export type PreviewChainRole = (typeof PREVIEW_CHAIN_ROLES)[number]
 
