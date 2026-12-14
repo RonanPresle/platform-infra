@@ -31,7 +31,7 @@ const ROLE_ARN_ACTIONS = [
   'cloudformation:DeleteStack',
 ]
 
-const iamRole = (partition: string, account: string, name: string) => `arn:${partition}:iam::${account}:role/${name}`
+export const iamRole = (partition: string, account: string, name: string) => `arn:${partition}:iam::${account}:role/${name}`
 
 /** The only token the preview OIDC role accepts: a deploy job of `preview-deploy.yml` in the `preview` environment. */
 export function previewOidcSub({ owner, ownerId, repo, repoId }: RepoIdentity): string {

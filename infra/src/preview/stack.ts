@@ -8,6 +8,7 @@ import type { PreviewConfig } from './config.ts'
 import { boundaryStatements, execRoleStatements, type Catalog } from './chain.ts'
 import { GITHUB_OIDC_HOST } from '../github-deploy-roles/stack.ts'
 import { cdkDeployStatements, githubRoleStatements, previewOidcConditions } from './deploy-roles.ts'
+import { filePublishStatements, previewTeardownConditions, teardownStatements } from './teardown-roles.ts'
 import { previewAssetBucketName, previewBootstrapVersionParameter, previewChainRoleName } from './naming.ts'
 
 /** Version the CDK CLI reads as the deploy role; 30 satisfies the minimum (22 with session tags). */
@@ -111,6 +112,28 @@ export class PreviewStack extends Stack {
             Statement: cdkDeployStatements({
               repo, env, partition: this.partition, region, account, bucketArn: this.assetBucket.bucketArn,
             }),
+          }),
+        },
+      })
+      new Role(this, `${repo}GithubTeardownRole`, {
+        roleName: previewChainRoleName(repo, 'github-teardown'),
+        assumedBy: new WebIdentityPrincipal(provider.oidcProviderArn, previewTeardownConditions({ owner, ownerId, repo, repoId })),
+        inlinePolicies: {
+          Teardown: PolicyDocument.fromJson({
+            Version: '2012-10-17',
+            Statement: teardownStatements({ repo, partition: this.partition, region, account }),
+          }),
+        },
+      })
+      new Role(this, `${repo}FilePublishRole`, {
+        roleName: previewChainRoleName(repo, 'file-publish'),
+        assumedBy: new AccountPrincipal(account).withConditions({
+          ArnEquals: { 'aws:PrincipalArn': Fn.sub(`arn:\${AWS::Partition}:iam::${account}:role/${previewChainRoleName(repo, 'github')}`) },
+        }),
+        inlinePolicies: {
+          Publish: PolicyDocument.fromJson({
+            Version: '2012-10-17',
+            Statement: filePublishStatements(repo, this.assetBucket.bucketArn),
           }),
         },
       })

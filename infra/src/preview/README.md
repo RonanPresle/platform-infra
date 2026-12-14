@@ -37,8 +37,16 @@ GitHub OIDC role -> cdk-deploy role --PassRole--> preview-<repo>-cfn-exec (Cloud
 
 - `preview-<repo>-github`: trusts only the GitHub OIDC provider, `aud` `sts.amazonaws.com`, and this exact `sub` (`StringLike`):
   `repo:<owner>@<ownerId>/<repo>@<repoId>:environment:preview:ref:refs/pull/*/merge:job_workflow_ref:RonanPresle/rpsi-common/.github/workflows/preview-deploy.yml@refs/heads/main`.
-  It may only assume `preview-<repo>-cdk-deploy` and `preview-<repo>-file-publish` (the latter comes with the file-publish ticket).
+  It may only assume `preview-<repo>-cdk-deploy` and `preview-<repo>-file-publish`.
 - `preview-<repo>-cdk-deploy`: assumable only by the repo's `github` role. CloudFormation actions only on `stack/pr-*-<repo>/*`; `CreateChangeSet`, `CreateStack`, `UpdateStack` and `DeleteStack` are denied unless `cloudformation:RoleArn` is `preview-<repo>-cfn-exec` (a `Null` guard also denies a missing key); `CreateChangeSet` with `ImportResourceTypes` is denied; `iam:PassRole` only on the exec role with `iam:PassedToService` `cloudformation.amazonaws.com`; `ssm:GetParameter` on the bootstrap-version parameter only; `s3:GetObject` on `<repo>/*` in the asset bucket.
+- `preview-<repo>-file-publish`: assumable only by the repo's `github` role. `s3:GetBucketLocation`, `s3:ListBucket` limited to prefix `<repo>/*`, and `s3:PutObject` on `<repo>/*` in the asset bucket.
+- `preview-<repo>-github-teardown`: trusts the GitHub OIDC provider and exactly three `sub` values (`StringLike`): `R:pull_request:ref:refs/pull/*/merge` and `R:pull_request:ref:refs/heads/main`, both pinned to `preview-destroy.yml`, and `R:ref:refs/heads/main:ref:refs/heads/main` pinned to `preview-sweep.yml`. It never accepts `pull_request:ref:refs/heads/*` (it would admit `pull_request_target`). `cloudformation:ListStacks`; `DescribeStacks` and `DeleteStack` only on `stack/pr-*-<repo>/*`; `DeleteStack` denied unless `cloudformation:RoleArn` is the exec role (plus a `Null` guard); `iam:PassRole` only on the exec role. No S3 access.
+
+```
+deploy:   GitHub OIDC role (preview-<repo>-github) --> cdk-deploy --PassRole--> cfn-exec
+                                                  \--> file-publish --PutObject--> <repo>/* in the asset bucket
+teardown: GitHub OIDC role (preview-<repo>-github-teardown) --DeleteStack + PassRole--> cfn-exec
+```
 
 What the consumer repo must do:
 
