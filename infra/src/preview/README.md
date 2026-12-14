@@ -116,6 +116,9 @@ Previews run in the `dev` account, so these risks are accepted. They come from [
 6. **Trusted `main` branches (#69).** Until [#73](https://github.com/RonanPresle/platform-infra/issues/73) lands, the guarantees assume Hikers `main` and platform-infra `main` stay trusted.
 7. **Preview isolation rests on the workflow (#71).** IAM can't tie the `*` in `refs/pull/*/merge` to a stack name. The workflow builds the stack name from the event, which holds only while no PR code runs in the job that holds credentials.
 8. **E2E job reads test credentials (#71).** It runs PR code, so a PR can read the preview test user's credentials. That user exists only in the preview pool.
+9. **Stack-name wildcard.** IAM `*` also matches dashes, so `pr-*-hikers` admits a stack such as `pr-7-x-hikers` on the deploy and teardown roles. The Hook refuses it (`^pr-[0-9]+-hikers$`), and config validation rejects repo names that could collide (`a` and `b-a-c`).
+10. **Guard limits on Cognito clients.** A `Ref` to a parameter passes when its `Default` is the preview pool's SSM name, without checking the parameter `Type`; callback URLs accept any `execute-api` region and API id, because the account and region cannot be bound in the rule. The exec role still limits client actions to the preview pool.
+11. **Name rules of Lambda functions and log groups.** The Hook checks only `pr-<n>-`; the repo part is enforced by the exec role's `pr-*-<repo>-*` resource patterns.
 
 ### Guarantees that wait on #73
 
