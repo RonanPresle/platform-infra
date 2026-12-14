@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CatalogEntry } from './index.ts'
+import { PREVIEW_CATALOG, type CatalogEntry } from './index.ts'
 
 const patterns = { stack: 'pr-*-hikers', resource: 'pr-*-hikers-*', rolePath: 'role/preview/hikers/*' }
 
