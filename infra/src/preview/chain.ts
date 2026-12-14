@@ -9,11 +9,13 @@ export function namePatterns(repo: string): NamePatterns {
 }
 
 function entries(catalog: Catalog, resourceTypes: readonly string[]): CatalogEntry[] {
-  return resourceTypes.map((type) => {
+  const found = resourceTypes.map((type) => {
     const entry = catalog[type]
     if (!entry) throw new Error(`Resource type "${type}" is not in the preview catalog`)
     return entry
   })
+  // Types may share one entry (e.g. the five ApiGatewayV2 types): count it once.
+  return [...new Set(found)]
 }
 
 /** Hook admin actions (Hooks are CloudFormation types) and every type ARN: tier 1 to 3 roles never manage Hooks. */

@@ -62,6 +62,7 @@ One entry per CloudFormation type in `infra/src/preview/catalog/`; a repo opts i
 | `AWS::Lambda::Function` | `function:pr-*-<repo>-*`; `iam:PassRole` on `role/preview/<repo>/*` to Lambda only | none | log writes on `log-group:/aws/lambda/pr-*-<repo>-*` | `lambda_function_named` (explicit `pr-<n>-` name) |
 | `AWS::Lambda::Permission` | `function:pr-*-<repo>-*`, only `lambda:Principal` `apigateway.amazonaws.com` | none | none | `lambda_permission_principal` |
 | `AWS::Logs::LogGroup` | `log-group:/aws/lambda/pr-*-<repo>-*` | `logs:DescribeLogGroups` (no resource type in IAM) | none | `log_group_named` (explicit `/aws/lambda/pr-<n>-` name) |
+| `AWS::ApiGatewayV2::Api`, `Integration`, `Route`, `Authorizer`, `Stage` (one shared entry) | `apigateway:GET/POST/PUT/PATCH/DELETE` on `/apis`, `/apis/*` and `/tags/*` (IAM cannot scope HTTP APIs to preview ones) | none | none (API Gateway is called over HTTP) | `apigwv2_api_owned`: every `Integration`, `Route`, `Authorizer` and `Stage` sets `ApiId` to a `Ref` to an `Api` of the same template (stack target; skipped on delete) |
 
 Catalog ARNs use `arn:*:<service>:*:*:` (for example `arn:*:dynamodb:*:*:`) because the name patterns carry no partition, region or account.
 
