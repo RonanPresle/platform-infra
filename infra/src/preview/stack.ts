@@ -5,7 +5,7 @@ import { StringParameter } from 'aws-cdk-lib/aws-ssm'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
 import type { PreviewConfig } from './config.ts'
-import type { Catalog } from './catalog/index.ts'
+import type { Catalog, PolicyStatementJson } from './catalog/index.ts'
 import { boundaryStatements, execRoleStatements } from './chain.ts'
 import { GITHUB_OIDC_HOST } from '../github-oidc.ts'
 import { cdkDeployStatements, githubRoleStatements, previewOidcConditions } from './deploy-roles.ts'
@@ -51,6 +51,7 @@ export class PreviewStack extends Stack {
 
     const roleArn = (repo: string, role: Parameters<typeof previewChainRoleName>[1]) =>
       Fn.sub(`arn:\${AWS::Partition}:iam::${account}:role/${previewChainRoleName(repo, role)}`)
+    const policyDoc = (statements: PolicyStatementJson[]) => PolicyDocument.fromJson({ Version: '2012-10-17', Statement: statements })
     const objects = (repo: string) => this.assetBucket.arnForObjects(`${repo}/*`)
 
     for (const { repo } of repos) {
@@ -99,46 +100,34 @@ export class PreviewStack extends Stack {
         roleName: previewChainRoleName(repo, 'github'),
         assumedBy: new WebIdentityPrincipal(provider.oidcProviderArn, previewOidcConditions({ owner, ownerId, repo, repoId })),
         inlinePolicies: {
-          AssumeChain: PolicyDocument.fromJson({
-            Version: '2012-10-17',
-            Statement: githubRoleStatements(repo, this.partition, account),
-          }),
+          AssumeChain: policyDoc(githubRoleStatements(repo, this.partition, account)),
         },
       })
       new Role(this, `${repo}CdkDeployRole`, {
         roleName: previewChainRoleName(repo, 'cdk-deploy'),
         assumedBy: new AccountPrincipal(account).withConditions({
-          ArnEquals: { 'aws:PrincipalArn': Fn.sub(`arn:\${AWS::Partition}:iam::${account}:role/${previewChainRoleName(repo, 'github')}`) },
+          ArnEquals: { 'aws:PrincipalArn': roleArn(repo, 'github') },
         }),
         inlinePolicies: {
-          Deploy: PolicyDocument.fromJson({
-            Version: '2012-10-17',
-            Statement: cdkDeployStatements({
-              repo, env, partition: this.partition, region, account, bucketArn: this.assetBucket.bucketArn,
-            }),
-          }),
+          Deploy: policyDoc(
+            cdkDeployStatements({ repo, env, partition: this.partition, region, account, bucketArn: this.assetBucket.bucketArn }),
+          ),
         },
       })
       new Role(this, `${repo}GithubTeardownRole`, {
         roleName: previewChainRoleName(repo, 'github-teardown'),
         assumedBy: new WebIdentityPrincipal(provider.oidcProviderArn, previewTeardownConditions({ owner, ownerId, repo, repoId })),
         inlinePolicies: {
-          Teardown: PolicyDocument.fromJson({
-            Version: '2012-10-17',
-            Statement: teardownStatements({ repo, partition: this.partition, region, account }),
-          }),
+          Teardown: policyDoc(teardownStatements({ repo, partition: this.partition, region, account })),
         },
       })
       new Role(this, `${repo}FilePublishRole`, {
         roleName: previewChainRoleName(repo, 'file-publish'),
         assumedBy: new AccountPrincipal(account).withConditions({
-          ArnEquals: { 'aws:PrincipalArn': Fn.sub(`arn:\${AWS::Partition}:iam::${account}:role/${previewChainRoleName(repo, 'github')}`) },
+          ArnEquals: { 'aws:PrincipalArn': roleArn(repo, 'github') },
         }),
         inlinePolicies: {
-          Publish: PolicyDocument.fromJson({
-            Version: '2012-10-17',
-            Statement: filePublishStatements(repo, this.assetBucket.bucketArn),
-          }),
+          Publish: policyDoc(filePublishStatements(repo, this.assetBucket.bucketArn)),
         },
       })
       new Role(this, `${repo}CfnExecRole`, {
@@ -147,21 +136,17 @@ export class PreviewStack extends Stack {
           conditions: { StringEquals: { 'aws:SourceAccount': account } },
         }),
         inlinePolicies: {
-          Exec: PolicyDocument.fromJson({
-            Version: '2012-10-17',
-            Statement: execRoleStatements({
+          Exec: policyDoc(
+            execRoleStatements({
               repo, env, partition: this.partition, region, account, resourceTypes,
               bucketArn: this.assetBucket.bucketArn, catalog: props.catalog,
             }),
-          }),
+          ),
         },
       })
       new ManagedPolicy(this, `${repo}Boundary`, {
         managedPolicyName: previewChainRoleName(repo, 'boundary'),
-        document: PolicyDocument.fromJson({
-          Version: '2012-10-17',
-          Statement: boundaryStatements({ repo, env, partition: this.partition, account, resourceTypes, catalog: props.catalog }),
-        }),
+        document: policyDoc(boundaryStatements({ repo, env, partition: this.partition, account, resourceTypes, catalog: props.catalog })),
       })
     }
 
