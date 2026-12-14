@@ -9,4 +9,3 @@
 - branching: feature-branch
 - worktrees: true
 - pull-requests: required
-- max-lines-per-pr: 200
