@@ -41,6 +41,11 @@ The roles one **Tier** of one repo goes through to deploy: an entry role, a
 deploy role, an execution role and a permissions boundary.
 _Avoid_: Role set
 
+**Admin stack**:
+A stack that only the human admin deploys, by hand, never CD. Every stack that
+grants or defines access to the account is an **Admin stack**.
+_Avoid_: Tier 0 stack, bootstrap stack
+
 **Resource type allowlist**:
 The CloudFormation resource types a repo may create, the same list in its
 **CD environments** and its **Preview environments**.
