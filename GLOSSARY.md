@@ -42,6 +42,7 @@ deploy role, an execution role and a permissions boundary.
 _Avoid_: Role set
 
 **Resource type allowlist**:
-The CloudFormation resource types a repo's **Preview environments** may create.
+The CloudFormation resource types a repo may create, the same list in its
+**CD environments** and its **Preview environments**.
 Only a reviewed platform-infra change widens it.
 _Avoid_: Type allowlist, whitelist
