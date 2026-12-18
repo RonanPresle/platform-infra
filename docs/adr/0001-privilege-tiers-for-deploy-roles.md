@@ -29,7 +29,7 @@ flowchart TB
     pr["REPO-github-preview"] --> prDeploy["preview deploy role"] --> prExec["preview exec role"]
   end
   subgraph T3["Tier 3: diff (read-only)"]
-    diff["ENV-REPO-github-diff"] --> lookup["scoped lookup"]
+    diff["ENV-REPO-github-diff<br/>(reads its own stacks, assumes nothing)"]
   end
   roles -.defines.-> T1a & T1b & T2 & T3
   hook -.guards.-> prExec
@@ -64,7 +64,9 @@ stacks, but never the stacks that define its own permissions.
 
 - Moving to this model is a separate effort: Hikers needs its own tier 1a and
   tier 1b chains, `<env>-shared-github-deploy-roles` leaves CD, and the diff
-  roles need a lookup scoped below the default lookup role.
+  roles stop assuming the default lookup role: they read only their own
+  stacks' templates
+  ([#108](https://github.com/RonanPresle/platform-infra/issues/108)).
 - Every role change needs an admin session. Role changes should be rare.
 - The preview guarantees hold only after Hikers `dev` stops using the
   default bootstrap roles.
