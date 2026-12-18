@@ -43,7 +43,8 @@ _Avoid_: Role set
 
 **Admin stack**:
 A stack that only the human admin deploys, by hand, never CD. Every stack that
-grants or defines access to the account is an **Admin stack**.
+grants or defines access to the account is an **Admin stack**, for example
+`<env>-platform-infra-cd` (the CD asset bucket and every repo's tier 1a chain).
 _Avoid_: Tier 0 stack, bootstrap stack
 
 **Resource type allowlist**:

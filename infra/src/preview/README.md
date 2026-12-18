@@ -7,7 +7,7 @@
 The stack reads two config directories, each a `config.json5` plus `config.<env>.json5`:
 
 - `infra/config/platform/`: the platform environment's `account`, `region` and `sandboxUsers` (each `[a-z0-9]{1,8}`, the `<user>` of `sb-<user>`).
-- `infra/config/repos/`: every repo, listed once, with `owner`, `ownerId`, `repo`, `repoId` and one `resourceTypes` list (the allowlist shared by all its tiers). Opt-in blocks: `cd: [{ environment }]`, `diff: [{ environment }]`, `sandbox: {}` and `preview: {}`. This stack only builds the repos with a `preview` block. A tier block may only name the platform environment.
+- `infra/config/repos/`: every repo, listed once, with `owner`, `ownerId`, `repo`, `repoId` and one `resourceTypes` list (the allowlist shared by all its tiers). Opt-in blocks: `cd: [{ environment }]`, `diff: [{ environment }]`, `sandbox: {}` and `preview: {}`. This stack only builds the repos with a `preview` block (`<env>-platform-infra-cd`, in `infra/src/cd/`, builds the ones with a `cd` block). A tier block may only name the platform environment.
 
 The config never sets a name. Stacks, buckets, parameters, chain roles and role paths are derived from the environment, repo and tier by `infra/src/tier-naming.ts`, and `infra/src/tiers.ts` parses an environment name into its tier (`dev` is CD, `sb-<user>` a sandbox, `pr-<n>` a preview; anything else throws). Validation reserves the prefixes `pr-` and `sb-` and the names `preview` and `sandbox`, and rejects a repo name that equals another one plus a dash, as a prefix or a suffix.
 
