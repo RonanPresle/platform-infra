@@ -68,20 +68,25 @@ the project's GitHub workflow.
 
 ## Cutover script
 
-`scripts/cutover.sh` runs the privilege tiers cutover ([#118](https://github.com/RonanPresle/platform-infra/issues/118)) under the admin SSO session. It covers phases 1 to 3; phases 4 to 7 are added later.
+`scripts/cutover.sh` runs the privilege tiers cutover ([#118](https://github.com/RonanPresle/platform-infra/issues/118)) under the admin SSO session. It covers phases 1 to 7.
 
 ```sh
 export AWS_PROFILE=<admin-profile>
 aws sso login
-scripts/cutover.sh --common-pr <n> --platform-pr <n> --hikers-pr <n>
+scripts/cutover.sh --common-pr <n> --platform-pr <n> --hikers-pr <n> \
+  --pools-pr <n> --hikers-pools-pr <n>
 ```
 
-- It refuses to run unless the session is an admin SSO session of account `288497659558`. The PR numbers are required inputs: the phase 3 PRs of `rpsi-common`, `platform-infra` and `hikers`.
+- It refuses to run unless the session is an admin SSO session of account `288497659558`. The PR numbers are required inputs: the phase 3 PRs of `rpsi-common`, `platform-infra` and `hikers` (`--common-pr`, `--platform-pr`, `--hikers-pr`) and the phase 4 pools PRs of `platform-infra` and `hikers` (`--pools-pr`, `--hikers-pools-pr`). Phases 4 and 5 need a clean Hikers clone on `main` at `../hikers` (`CUTOVER_HIKERS_DIR`) and the owner's address (`CUTOVER_OWNER_EMAIL`, asked otherwise).
 - Phase 1 deletes `dev-shared-github-oidc-provider` (the provider is retained) and runs `cdk import` into `dev-platform-infra-github-oidc-provider`; give the provider ARN it prints when `cdk import` asks.
 - Phase 2 is empty (`-sandbox` moved to phase 4); it keeps the numbering of the plan in #111.
 - Phase 3 (quiet window) removes the four reused roles from `dev-shared-github-deploy-roles` (`dev-platform-infra-cdk-deploy`, `-cfn-exec`, `dev-hikers-github-diff`, `dev-platform-infra-github-diff`), deploys `dev-platform-infra-cd`, then merges the three PRs in that order and waits for each CD run. Approve the `dev` environment by hand in GitHub when the script says so.
+- Phase 4 deletes the `rpsi-dev-auth` domain from the legacy pool, merges the pools PR and waits for its CD, redeploys `dev-platform-infra-cd`, deploys `dev-platform-infra-sandbox`, then creates the owner in the three new pools (groups copied from the legacy pool, temporary password e-mailed by Cognito, never shown or stored) and one e2e user per pool (`+e2e-dev`, `+e2e-sandbox`, `+e2e-preview` on the owner's address). Each e2e password is generated, printed once, and stored only as the `E2E_USER_EMAIL` and `E2E_USER_PASSWORD` secrets of the Hikers `dev` and `preview` Environments (created if missing) or in the git-ignored `e2e/.env.local` for the sandbox pair (the script refuses to write it if it is not ignored). It then merges the Hikers pools PR. A user whose credentials are already stored is skipped; if the user exists but the credentials are missing, the password is reset and stored again.
+- Phase 5 destroys `rpesandbox-hikers`, deploys `sb-rpe-hikers` with Hikers' own CDK app (so the tier 1b chain), and seeds the `sb-rpe-hikers` table and `dev-hikers-data` with `pnpm seed <table>` run in the Hikers clone (`CUTOVER_SEED_CMD` overrides it; the seed command upserts by key, so reruns are safe). Previews are not seeded.
+- Phase 6 deletes `dev-shared-github-deploy-roles`, `dev-shared-auth` and its retained pool, and the retained `rpesandbox` log groups (18 expected; the script lists them and asks first).
+- Phase 7 is a manual audit: it lists the roles whose policies name a `cdk-hnb659fds-*` role and asks, role by role, whether each was audited, then asks for a final sign-off. It changes nothing.
 - Each phase prints its plan and waits for confirmation (answer `n` to stop).
-- To resume, rerun the same command. Each phase detects its result in the live account (stack states, merged PRs, green CD runs) and skips itself. `--phase 1|2|3` runs one phase only, `--dry-run` prints the mutating commands without running them.
+- To resume, rerun the same command. Each phase detects its result in the live account (stack states, merged PRs, green CD runs) and skips itself. `--phase 1` to `--phase 7` runs one phase only, `--dry-run` prints the mutating commands without running them.
 - Tests: `scripts/cutover.test.sh` runs the script against stubbed `aws`, `gh` and `pnpm` (no live calls). Lint: `shellcheck scripts/*.sh`.
 
 ## Invite a user
