@@ -65,6 +65,8 @@ const stackInput = (resources: Record<string, unknown> | undefined, point = 'CRE
   HookContext: { StackId: stackId, InvocationPoint: point, TargetName: 'STACK', TargetType: 'STACK', TargetLogicalId: 'pr-12-hikers' },
 })
 const apiUrl = 'https://abc123.execute-api.ca-central-1.amazonaws.com/callback'
+const ownApi = { 'Fn::GetAtt': ['Api', 'ApiEndpoint'] }
+const api = { Type: 'AWS::ApiGatewayV2::Api', Properties: { Name: 'pr-12-hikers' } }
 const goodClient = {
   ClientName: 'pr-12-hikers-web',
   UserPoolId: poolRef,
@@ -73,8 +75,8 @@ const goodClient = {
   AllowedOAuthFlowsUserPoolClient: true,
   AllowedOAuthScopes: ['openid', 'email'],
   SupportedIdentityProviders: ['COGNITO'],
-  CallbackURLs: [apiUrl, 'http://localhost:3000/cb'],
-  LogoutURLs: ['https://abc123.execute-api.ca-central-1.amazonaws.com'],
+  CallbackURLs: [ownApi, 'http://localhost:3000/cb'],
+  LogoutURLs: [ownApi],
   ExplicitAuthFlows: ['ALLOW_USER_SRP_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'],
 }
 const client = (over: Record<string, unknown> = {}, drop: string[] = []) => {
@@ -87,7 +89,7 @@ const R = 'cognito_client_properties'
 const B = 'cognito_branding_client_owned'
 
 type Verdict = 'PASS' | 'FAIL' | 'SKIP'
-const clientCase = (name: string, c: unknown, expected: Verdict, params?: unknown) => ({ name, input: stackInput({ C: c }, 'CREATE_PRE_PROVISION', params), expect: { [R]: expected } as Record<string, Verdict> })
+const clientCase = (name: string, c: unknown, expected: Verdict, params?: unknown) => ({ name, input: stackInput({ C: c, Api: api }, 'CREATE_PRE_PROVISION', params), expect: { [R]: expected } as Record<string, Verdict> })
 const cases = [
   clientCase('a fully compliant client', client(), 'PASS'),
   clientCase('a minimal client', client({}, ['GenerateSecret', 'AllowedOAuthFlows', 'AllowedOAuthScopes', 'SupportedIdentityProviders', 'CallbackURLs', 'LogoutURLs', 'ExplicitAuthFlows']), 'PASS'),
@@ -104,15 +106,33 @@ const cases = [
   clientCase('client credentials flow', client({ AllowedOAuthFlows: ['client_credentials'] }), 'FAIL'),
   clientCase('an admin scope', client({ AllowedOAuthScopes: ['openid', 'aws.cognito.signin.user.admin'] }), 'FAIL'),
   clientCase('an external identity provider', client({ SupportedIdentityProviders: ['COGNITO', 'Google'] }), 'FAIL'),
-  clientCase('an external callback URL', client({ CallbackURLs: [apiUrl, 'https://evil.example.com/cb'] }), 'FAIL'),
+  clientCase('an external callback URL', client({ CallbackURLs: [ownApi, 'https://evil.example.com/cb'] }), 'FAIL'),
+  clientCase('a literal execute-api callback URL', client({ CallbackURLs: [apiUrl] }), 'FAIL'),
+  clientCase('a literal execute-api logout URL', client({ LogoutURLs: ['https://abc123.execute-api.ca-central-1.amazonaws.com'] }), 'FAIL'),
   clientCase('a look-alike callback URL', client({ CallbackURLs: ['https://x.execute-api.ca-central-1.amazonaws.com.evil.com/cb'] }), 'FAIL'),
   clientCase('a plain http non-local callback URL', client({ CallbackURLs: ['http://abc123.execute-api.ca-central-1.amazonaws.com/cb'] }), 'FAIL'),
-  clientCase('an external logout URL', client({ LogoutURLs: ['https://evil.example.com'] }), 'FAIL'),
+  clientCase('an external https logout URL', client({ LogoutURLs: ['https://evil.example.com'] }), 'FAIL'),
+  clientCase('an https loopback callback URL', client({ CallbackURLs: ['https://localhost:3000/cb'] }), 'FAIL'),
+  clientCase('a localhost look-alike host', client({ CallbackURLs: ['http://localhost.evil.com/cb'] }), 'FAIL'),
+  clientCase('a localhost userinfo trick', client({ CallbackURLs: ['http://localhost:80@evil.com/cb'] }), 'FAIL'),
+  clientCase('an own-API GetAtt on a callback only', client({ CallbackURLs: [ownApi], LogoutURLs: ['http://localhost'] }), 'PASS'),
+  ...['http://localhost', 'http://localhost:3000', 'http://localhost:3000/a/b?x=1', 'http://127.0.0.1', 'http://127.0.0.1:8080/cb', 'http://[::1]', 'http://[::1]:5173/cb'].flatMap((u) => [
+    clientCase(`callback ${u}`, client({ CallbackURLs: [u] }), 'PASS'),
+    clientCase(`logout ${u}`, client({ LogoutURLs: [u] }), 'PASS'),
+  ]),
+  clientCase('a GetAtt to a non-API resource', client({ CallbackURLs: [{ 'Fn::GetAtt': ['Fn', 'ApiEndpoint'] }] }), 'FAIL'),
+  clientCase('a GetAtt to a missing resource', client({ CallbackURLs: [{ 'Fn::GetAtt': ['Gone', 'ApiEndpoint'] }] }), 'FAIL'),
+  clientCase('a GetAtt to another attribute of the API', client({ CallbackURLs: [{ 'Fn::GetAtt': ['Api', 'ApiId'] }] }), 'FAIL'),
+  clientCase('a GetAtt in string form', client({ CallbackURLs: [{ 'Fn::GetAtt': 'Api.ApiEndpoint' }] }), 'FAIL'),
+  clientCase('a GetAtt logout URL to a non-API resource', client({ LogoutURLs: [{ 'Fn::GetAtt': ['Fn', 'ApiEndpoint'] }] }), 'FAIL'),
+  clientCase('an Fn::Sub callback URL', client({ CallbackURLs: [{ 'Fn::Sub': 'https://${Api}.execute-api.${AWS::Region}.amazonaws.com/cb' }] }), 'FAIL'),
+  clientCase('an Fn::Sub logout URL on localhost text', client({ LogoutURLs: [{ 'Fn::Sub': 'http://localhost/${Api}' }] }), 'FAIL'),
+  clientCase('an Fn::Join callback URL with a path', client({ CallbackURLs: [{ 'Fn::Join': ['', [{ 'Fn::GetAtt': ['Api', 'ApiEndpoint'] }, '/cb']] }] }), 'FAIL'),
   clientCase('password auth flow', client({ ExplicitAuthFlows: ['ALLOW_USER_SRP_AUTH', 'ALLOW_USER_PASSWORD_AUTH'] }), 'FAIL'),
   clientCase('one bad client among good ones', client({ ClientName: 'x' }), 'FAIL'),
-  { name: 'one good and one bad client', input: stackInput({ A: client(), B: client({ GenerateSecret: true }) }), expect: { [R]: 'FAIL' as Verdict } },
+  { name: 'one good and one bad client', input: stackInput({ A: client(), B: client({ GenerateSecret: true }), Api: api }), expect: { [R]: 'FAIL' as Verdict } },
   { name: 'no client in the stack', input: stackInput({ F: { Type: 'AWS::Lambda::Function', Properties: {} } }), expect: { [R]: 'SKIP' as Verdict, [B]: 'SKIP' as Verdict } },
-  { name: 'branding on a client of the template (Ref)', input: stackInput({ C: client(), M: branding({ Ref: 'C' }) }), expect: { [B]: 'PASS' as Verdict } },
+  { name: 'branding on a client of the template (Ref)', input: stackInput({ C: client(), M: branding({ Ref: 'C' }), Api: api }), expect: { [B]: 'PASS' as Verdict } },
   { name: 'branding on a literal client id', input: stackInput({ C: client(), M: branding('abcdef') }), expect: { [B]: 'FAIL' as Verdict } },
   { name: 'branding on an imported client id', input: stackInput({ M: branding({ 'Fn::ImportValue': 'x' }) }), expect: { [B]: 'FAIL' as Verdict } },
   { name: 'branding on a Ref to a non-client', input: stackInput({ R: { Type: 'AWS::IAM::Role', Properties: {} }, M: branding({ Ref: 'R' }) }), expect: { [B]: 'FAIL' as Verdict } },
