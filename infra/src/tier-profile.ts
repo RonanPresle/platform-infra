@@ -20,11 +20,15 @@ export interface TierProfile {
   readonly boundaryName: string
   /** Id of the tier's Cognito pool: a deploy-time SSM dynamic reference. */
   readonly userPoolId: string
+  /** SSM parameter name pattern the tier may write (after `parameter`), e.g. `/dev/platform-infra/*`. */
+  readonly parameter: string
   /** Whether the account-wide Guard Hook covers the tier's stacks. */
   readonly guardHook: boolean
 }
 
 const userPoolIdReference = (env: string, name: string) => `{{resolve:ssm:/${env}/platform-infra/${name}/user-pool-id}}`
+// Transition: until the phase 4 rename (#73, #75), the CD pool is still published under the `shared` prefix.
+const CD_USER_POOL_ID = (env: string) => `{{resolve:ssm:/${env}/shared/auth/user-pool-id}}`
 
 /** Profile of `tier` for a repo; `env` is the platform environment (the CD environment for `cd`). */
 export function tierProfile(tier: EnvTier, repo: string, env: string): TierProfile {
@@ -38,6 +42,7 @@ export function tierProfile(tier: EnvTier, repo: string, env: string): TierProfi
         resource: previewResourcePattern(repo),
         rolePath: previewRoleResourcePattern(repo),
         rolePathPrefix: `/preview/${repo}/`,
+        parameter: `/preview/${repo}/*`,
         userPoolId: previewUserPoolIdReference(env),
         guardHook: true,
       }
@@ -48,7 +53,8 @@ export function tierProfile(tier: EnvTier, repo: string, env: string): TierProfi
         resource: `${env}-${repo}-*`,
         rolePath: `role${stackRolePath('cd', repo, env)}*`,
         rolePathPrefix: stackRolePath('cd', repo, env),
-        userPoolId: userPoolIdReference(env, 'auth'),
+        parameter: `/${env}/${repo}/*`,
+        userPoolId: CD_USER_POOL_ID(env),
         guardHook: false,
       }
     case 'sandbox':
@@ -58,6 +64,7 @@ export function tierProfile(tier: EnvTier, repo: string, env: string): TierProfi
         resource: `sb-*-${repo}-*`,
         rolePath: stackRoleResourcePattern('sandbox', repo),
         rolePathPrefix: `/sandbox/${repo}/`,
+        parameter: `/sandbox/${repo}/*`,
         userPoolId: userPoolIdReference(env, 'sandbox-auth'),
         guardHook: false,
       }

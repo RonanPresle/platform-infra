@@ -39,6 +39,11 @@ describe('tier profiles', () => {
     })
   })
 
+  it('reads the CD pool under the shared prefix until the phase 4 rename', () => {
+    expect(tierProfile('cd', 'hikers', 'dev').userPoolId).toBe('{{resolve:ssm:/dev/shared/auth/user-pool-id}}')
+    expect(tierProfile('cd', 'platform-infra', 'dev').parameter).toBe('/dev/platform-infra/*')
+  })
+
   it('never lets the Guard Hook stack filter match a CD or sandbox stack', () => {
     const filter = globToRegex(PREVIEW_HOOK_STACK_FILTER)
     expect(filter.test('pr-12-hikers')).toBe(true)
