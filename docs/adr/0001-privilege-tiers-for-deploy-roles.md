@@ -22,8 +22,8 @@ flowchart TB
   subgraph T1a["Tier 1a: CD (main + GitHub Environment approval)"]
     cd["ENV-REPO-github-deploy"] --> cdDeploy["ENV-REPO-cdk-deploy"] --> cdExec["ENV-REPO-cfn-exec"]
   end
-  subgraph T1b["Tier 1b: sandbox (developer SSO, not admin)"]
-    dev([Developer SSO]) --> sbDeploy["sandbox-REPO-cdk-deploy"] --> sbExec["sandbox-REPO-cfn-exec"]
+  subgraph T1b["Tier 1b: sandbox (admin SSO for now, developer SSO later)"]
+    dev([Admin SSO session]) --> sbDeploy["sandbox-REPO-cdk-deploy"] --> sbExec["sandbox-REPO-cfn-exec"]
   end
   subgraph T2["Tier 2: preview (PR code, semi-trusted)"]
     pr["REPO-github-preview"] --> prDeploy["preview deploy role"] --> prExec["preview exec role"]
@@ -39,7 +39,7 @@ flowchart TB
 |---|---|---|---|
 | 0 | The admin, by hand | The CDK bootstrap, the OIDC provider, every role of tiers 1-3 with their permission boundaries, the preview asset bucket, the Guard Hook | - |
 | 1a | CD on `main`, after approval | The repo's own `<env>` stacks. It creates IAM roles only under its own name prefix, always with a platform boundary. | Touch tier 0 stacks, or assume the `hnb659fds` deploy or exec roles |
-| 1b | A developer, through a non-admin SSO identity | The developer's own `*sandbox-<repo>-*` stacks, under the same rules as 1a | Same as 1a |
+| 1b | A developer, through a non-admin SSO identity (for now the admin SSO session, [#109](https://github.com/RonanPresle/platform-infra/issues/109)) | The listed users' own `sb-<user>-<repo>` stacks, under the same rules as 1a | Same as 1a |
 | 2 | A PR run | Only `pr-*` stacks of allowlisted resource types, its own Cognito app client, and the preview asset bucket | Write to the `hnb659fds` bucket, or use a role that `dev` deploys use |
 | 3 | A PR or `main` run | Nothing: `cdk diff` only | Write anything |
 
