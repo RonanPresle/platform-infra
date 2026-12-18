@@ -1,11 +1,12 @@
-import { RemovalPolicy, Stack, type StackProps, Duration, Fn } from 'aws-cdk-lib'
-import { PolicyStatement, AnyPrincipal, AccountPrincipal, OidcProviderNative, WebIdentityPrincipal, Effect, ManagedPolicy, PolicyDocument, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam'
-import { BlockPublicAccess, Bucket, BucketEncryption, ObjectOwnership } from 'aws-cdk-lib/aws-s3'
+import { Duration, Fn, Stack, type StackProps } from 'aws-cdk-lib'
+import { AccountPrincipal, OidcProviderNative, WebIdentityPrincipal, ManagedPolicy, PolicyDocument, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam'
+import type { Bucket } from 'aws-cdk-lib/aws-s3'
 import { StringParameter } from 'aws-cdk-lib/aws-ssm'
 import type { Construct } from 'constructs'
 import type { PreviewConfig } from './config.ts'
 import type { Catalog, PolicyStatementJson } from './catalog/index.ts'
 import { boundaryStatements, execRoleStatements, previewProfile } from './chain.ts'
+import { addRepoPrefixPolicies, createAssetBucket } from '../asset-bucket.ts'
 import { GITHUB_OIDC_HOST } from '../github-oidc.ts'
 import { cdkDeployStatements, githubRoleStatements, previewOidcConditions } from './deploy-roles.ts'
 import { filePublishStatements } from './chain-statements.ts'
@@ -16,9 +17,6 @@ import { previewAssetBucketName, previewBootstrapVersionParameter, previewChainR
 
 /** Version the CDK CLI reads as the deploy role; 30 satisfies the minimum (22 with session tags). */
 export const PREVIEW_BOOTSTRAP_VERSION = '30'
-
-const WRITE_ACTIONS = ['s3:PutObject', 's3:DeleteObject', 's3:AbortMultipartUpload']
-const READER_ROLES = ['cdk-deploy', 'cfn-exec', 'file-publish'] as const
 
 export const previewStackId = (env: string) => `${env}-platform-infra-preview`
 
@@ -36,56 +34,12 @@ export class PreviewStack extends Stack {
     const { account, region, repos, env } = props.config
     super(scope, id, { ...props, env: { account, region } })
 
-    this.assetBucket = new Bucket(this, 'AssetBucket', {
-      bucketName: previewAssetBucketName(env, account, region),
-      encryption: BucketEncryption.S3_MANAGED,
-      blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
-      objectOwnership: ObjectOwnership.BUCKET_OWNER_ENFORCED,
-      enforceSSL: true,
-      versioned: false,
-      removalPolicy: RemovalPolicy.RETAIN,
-      autoDeleteObjects: false,
-      lifecycleRules: [{ expiration: Duration.days(30), abortIncompleteMultipartUploadAfter: Duration.days(1) }],
-    })
+    this.assetBucket = createAssetBucket(this, 'AssetBucket', previewAssetBucketName(env, account, region), Duration.days(30))
 
     const roleArn = (repo: string, role: Parameters<typeof previewChainRoleName>[1]) =>
       Fn.sub(`arn:\${AWS::Partition}:iam::${account}:role/${previewChainRoleName(repo, role)}`)
     const policyDoc = (statements: PolicyStatementJson[]) => PolicyDocument.fromJson({ Version: '2012-10-17', Statement: statements })
-    const objects = (repo: string) => this.assetBucket.arnForObjects(`${repo}/*`)
-
-    for (const { repo } of repos) {
-      const label = repo.replace(/(^|[^a-zA-Z0-9]+)([a-zA-Z0-9])/g, (_m, _s, c: string) => c.toUpperCase())
-      this.assetBucket.addToResourcePolicy(
-        new PolicyStatement({
-          sid: `DenyWrite${label}`,
-          effect: Effect.DENY,
-          principals: [new AnyPrincipal()],
-          actions: WRITE_ACTIONS,
-          resources: [objects(repo)],
-          conditions: { ArnNotEquals: { 'aws:PrincipalArn': roleArn(repo, 'file-publish') } },
-        }),
-      )
-      this.assetBucket.addToResourcePolicy(
-        new PolicyStatement({
-          sid: `DenyRead${label}`,
-          effect: Effect.DENY,
-          principals: [new AnyPrincipal()],
-          actions: ['s3:GetObject'],
-          resources: [objects(repo)],
-          conditions: { ArnNotEquals: { 'aws:PrincipalArn': READER_ROLES.map((r) => roleArn(repo, r)) } },
-        }),
-      )
-    }
-
-    const outside = new PolicyStatement({
-      sid: 'DenyWriteOutsidePrefixes',
-      effect: Effect.DENY,
-      principals: [new AnyPrincipal()],
-      actions: WRITE_ACTIONS,
-    })
-    if (repos.length === 0) outside.addResources(this.assetBucket.arnForObjects('*'))
-    else outside.addNotResources(...repos.map(({ repo }) => objects(repo)))
-    this.assetBucket.addToResourcePolicy(outside)
+    addRepoPrefixPolicies(this.assetBucket, repos.map(({ repo }) => repo), roleArn)
 
     const provider = OidcProviderNative.fromOidcProviderArn(
       this,
