@@ -68,3 +68,9 @@ stacks, but never the stacks that define its own permissions.
 - Every role change needs an admin session. Role changes should be rare.
 - The preview guarantees hold only after Hikers `dev` stops using the
   default bootstrap roles.
+- The GitHub Environment approval of tier 1a is not enforced yet: the repos
+  are private on the free plan, so `main` has no protection and `dev` no
+  required reviewer. Until it is, anyone holding the owner's GitHub token,
+  agents included, can deploy anything a tier 1a, 2 or 3 chain allows, but
+  never reach tier 0
+  ([#107](https://github.com/RonanPresle/platform-infra/issues/107)).
