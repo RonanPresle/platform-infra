@@ -571,6 +571,152 @@ phase4() {
   merge_pr "$OWNER/hikers" "$HIKERS_POOLS_PR"
 }
 
+# --- Phase 5: sandbox ---------------------------------------------------------
+
+# The Hikers clone must be on a clean, current main: deploy and seed run its code.
+hikers_ready() {
+  local branch
+  require_hikers_dir
+  branch="$(git -C "$HIKERS_DIR" rev-parse --abbrev-ref HEAD)"
+  [[ "$branch" == main ]] || die "$HIKERS_DIR is on $branch, expected main"
+  [[ -z "$(git -C "$HIKERS_DIR" status --porcelain --untracked-files=no)" ]] || die "$HIKERS_DIR has local changes"
+  git -C "$HIKERS_DIR" pull --ff-only
+}
+
+# Prints the table of a stack.
+stack_table() {
+  aws cloudformation list-stack-resources --stack-name "$1" \
+    --query "StackResourceSummaries[?ResourceType=='AWS::DynamoDB::Table'].PhysicalResourceId | [0]" \
+    --output text | sed 's/^None$//'
+}
+
+seed_table() {
+  local table="$1"
+  [[ -n "$table" ]] || die "no table to seed"
+  # shellcheck disable=SC2086  # SEED_CMD is a command line to split on purpose
+  ((DRY_RUN)) && { say "[dry-run] (cd $HIKERS_DIR && $SEED_CMD $table)"; return 0; }
+  # shellcheck disable=SC2086
+  (cd "$HIKERS_DIR" && $SEED_CMD "$table")
+}
+
+phase5() {
+  local status table new_stack="${NEW_SANDBOX_ENV}-hikers"
+  plan "Phase 5: sandbox" \
+    "Update the Hikers clone ($HIKERS_DIR) to main." \
+    "Destroy $OLD_SANDBOX_STACK (retained log groups go in phase 6)." \
+    "Deploy $new_stack through the tier 1b chain with the admin session." \
+    "Seed its table and ${ENV_NAME}-hikers-data with: $SEED_CMD <table> (upsert by key)."
+  hikers_ready
+  status="$(stack_status "$OLD_SANDBOX_STACK")"
+  if [[ "$status" == ABSENT ]]; then
+    say "$OLD_SANDBOX_STACK is already gone. Skipping."
+  else
+    run aws cloudformation delete-stack --stack-name "$OLD_SANDBOX_STACK"
+    run aws cloudformation wait stack-delete-complete --stack-name "$OLD_SANDBOX_STACK"
+  fi
+  status="$(stack_status "$new_stack")"
+  if stack_is_healthy "$status"; then
+    say "$new_stack is already deployed ($status). Skipping."
+  else
+    [[ "$status" == ABSENT ]] || die "$new_stack is in status $status; fix it first"
+    run bash -c 'cd "$1/infra" && pnpm exec cdk deploy "$2" -c "env=$3" --require-approval never' _ \
+      "$HIKERS_DIR" "$new_stack" "$NEW_SANDBOX_ENV"
+  fi
+  if ((DRY_RUN)); then table="<$new_stack table>"; else table="$(stack_table "$new_stack")"; fi
+  seed_table "$table"
+  seed_table "${ENV_NAME}-hikers-data"
+}
+
+# --- Phase 6: cleanup ---------------------------------------------------------
+
+delete_stack_if_present() {
+  local status
+  status="$(stack_status "$1")"
+  if [[ "$status" == ABSENT ]]; then
+    say "$1 is already gone. Skipping."
+    return 0
+  fi
+  run aws cloudformation delete-stack --stack-name "$1"
+  run aws cloudformation wait stack-delete-complete --stack-name "$1"
+}
+
+legacy_log_groups() {
+  aws logs describe-log-groups --log-group-name-pattern rpesandbox \
+    --query 'logGroups[].logGroupName' --output json | jq -r '.[] | select(contains("rpesandbox"))'
+}
+
+phase6() {
+  local pool groups group count
+  plan "Phase 6: cleanup" \
+    "Delete ${OLD_ROLES_STACK}." \
+    "Delete ${OLD_AUTH_STACK} and its retained user pool." \
+    "Delete the retained rpesandbox log groups (18 expected)."
+  if ! ((DRY_RUN)); then
+    stack_is_healthy "$(stack_status "$CD_STACK")" || die "$CD_STACK is not deployed; run the earlier phases first"
+    stack_is_healthy "$(stack_status "${ENV_NAME}-platform-infra-auth")" || die "the new auth pool stack is not deployed; run phase 4 first"
+  fi
+  delete_stack_if_present "$OLD_ROLES_STACK"
+  # Find the pool before its stack goes: the stack only retains it.
+  pool="$(old_pool_id)"
+  delete_stack_if_present "$OLD_AUTH_STACK"
+  if [[ -z "$pool" ]]; then
+    say "Legacy pool is already gone. Skipping."
+  else
+    run aws cognito-idp delete-user-pool --user-pool-id "$pool"
+  fi
+  groups="$(legacy_log_groups)"
+  count="$(grep -c . <<<"$groups" || true)"
+  if ((count == 0)); then
+    say "No rpesandbox log groups left. Skipping."
+    return 0
+  fi
+  say "Log groups to delete ($count, expected 18):"
+  printf '  %s\n' "${groups//$'\n'/$'\n  '}"
+  confirm "Delete these $count log groups?" || die "stopped by the admin"
+  for group in $groups; do
+    run aws logs delete-log-group --log-group-name "$group"
+  done
+}
+
+# --- Phase 7: close hnb659fds -------------------------------------------------
+
+# Names of the roles with a policy that mentions a CDK bootstrap role.
+roles_naming_bootstrap() {
+  aws iam get-account-authorization-details --filter Role LocalManagedPolicy --output json |
+    jq -r '
+      (.Policies | map({key: .Arn, value: ([.PolicyVersionList[] | select(.IsDefaultVersion) | .Document | tojson] | first)}) | from_entries) as $managed
+      | .RoleDetailList[]
+      | select(([.RolePolicyList[]?.PolicyDocument | tojson]
+                + [.AttachedManagedPolicies[]?.PolicyArn | $managed[.] // ""]
+                | map(contains("cdk-hnb659fds")) | any))
+      | .RoleName'
+}
+
+phase7() {
+  local role
+  say
+  say "=== Phase 7: close hnb659fds (manual audit) ==="
+  say "The trust policies of the cdk-hnb659fds-* roles accept the account, so any principal"
+  say "whose identity policy allows sts:AssumeRole on them can use them. Judge each by hand."
+  say
+  say "Bootstrap roles:"
+  aws iam list-roles --query "Roles[?starts_with(RoleName, 'cdk-hnb659fds-')].RoleName" --output text | tr '\t' '\n' | sed 's/^/  /'
+  say
+  say "Roles with a policy that names a bootstrap role:"
+  while IFS= read -r role; do
+    [[ -n "$role" ]] || continue
+    say "  - $role"
+    confirm "Audited $role (access removed, or accepted and noted)?" || die "audit not finished; rerun --phase 7"
+  done < <(roles_naming_bootstrap)
+  say
+  say "Also check by hand, the list above cannot see them:"
+  say "  - AdministratorAccess / PowerUser holders (SSO permission sets, users, groups): wildcard sts:AssumeRole."
+  say "  - Permission boundaries and SCPs that would cap them."
+  confirm "Audit complete: no role other than the admin SSO session can assume a cdk-hnb659fds role?" ||
+    die "audit not finished; rerun --phase 7"
+  say "Phase 7 done."
+}
+
 main() {
   parse_args "$@"
   require_tools
@@ -583,6 +729,9 @@ main() {
   if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 2 ]]; then phase2; fi
   if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 3 ]]; then phase3; fi
   if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 4 ]]; then phase4; fi
+  if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 5 ]]; then phase5; fi
+  if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 6 ]]; then phase6; fi
+  if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 7 ]]; then phase7; fi
   say
   say "Phases done."
 }
