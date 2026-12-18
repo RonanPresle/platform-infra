@@ -7,9 +7,9 @@ Infrastructure shared by several projects, deployed with AWS CDK.
 | Stack | Content |
 |---|---|
 | `<env>-platform-infra-github-oidc-provider` | Admin-only stack (`infra/bin/admin.ts`, never deployed by CD) with the GitHub OIDC provider (`https://token.actions.githubusercontent.com`, client id `sts.amazonaws.com`). Retained on stack deletion. Unique per account. The deployed `<env>-shared-github-oidc-provider` is replaced by it, see [First deploy](#first-deploy-manual-sso-admin). |
-| `<env>-shared-github-deploy-roles` | One IAM role per configured entry, assumable by GitHub Actions through OIDC, only from the `rpsi-common` workflows (see [Trust model](#trust-model)). Standard `deploy` roles can only assume the 4 CDK bootstrap roles of the configured region (`cdk-hnb659fds-deploy-role-<account-id>-<region>`, `cdk-hnb659fds-file-publishing-role-<account-id>-<region>`, `cdk-hnb659fds-image-publishing-role-<account-id>-<region>`, and `cdk-hnb659fds-lookup-role-<account-id>-<region>`); deploying in another region requires bootstrapping that region and updating the config. `diff` roles can only assume the CDK lookup role (`cdk-hnb659fds-lookup-role-<account-id>-<region>`), enough for `cdk diff` but not `cdk deploy`. Dev includes `dev-platform-infra-github-diff`, `dev-hikers-github-diff`, and `dev-platform-infra-github-deploy`, which is scoped to the CDK file-publishing and lookup roles plus `dev-platform-infra-cdk-deploy` (passing `dev-platform-infra-cfn-exec` to CloudFormation). `dev-platform-infra-cdk-deploy` lists its CloudFormation stacks by exact name (`<env>-shared-{github-oidc-provider,github-deploy-roles,auth}` and `<env>-platform-infra-preview-auth`); the admin-only `<env>-platform-infra-preview` is never listed. `dev-platform-infra-cfn-exec` can write SSM parameters under `/<env>/shared/auth/*` and `/<env>/platform-infra/preview-auth/*`. If CD can't update its own deploy role (for example after this list changes), the admin redeploys `<env>-shared-github-deploy-roles` with `-c bootstrap=true`. |
-| `<env>-shared-auth` | Invite-only Amazon Cognito User Pool (email sign-in, 12+ character strong password policy, MFA off for now as a non-production exception, retained on stack deletion) with a Managed Login v2 prefix domain, config-driven per-app groups (`hikers-viewer`, `hikers-editor` in `dev`), and SSM Parameter Store exports (`/<env>/shared/auth/user-pool-id`, `/<env>/shared/auth/domain`). The `dev` pool is shared by `dev` and sandboxes for now. |
-| `<env>-platform-infra-preview-auth` | Dedicated Cognito User Pool for preview environments, a second instance of the auth stack (same settings and groups as `<env>-shared-auth`, no custom attributes, own domain prefix, config in `infra/config/preview-auth/`). Publishes `/<env>/platform-infra/preview-auth/{user-pool-id,domain}`. Deployed by CD once the CD roles change is deployed. See the [preview README](infra/src/preview/README.md). |
+| `<env>-shared-github-deploy-roles` | One IAM role per configured entry, assumable by GitHub Actions through OIDC, only from the `rpsi-common` workflows (see [Trust model](#trust-model)). Standard `deploy` roles can only assume the 4 CDK bootstrap roles of the configured region (`cdk-hnb659fds-deploy-role-<account-id>-<region>`, `cdk-hnb659fds-file-publishing-role-<account-id>-<region>`, `cdk-hnb659fds-image-publishing-role-<account-id>-<region>`, and `cdk-hnb659fds-lookup-role-<account-id>-<region>`); deploying in another region requires bootstrapping that region and updating the config. `diff` roles can only assume the CDK lookup role (`cdk-hnb659fds-lookup-role-<account-id>-<region>`), enough for `cdk diff` but not `cdk deploy`. Legacy: no longer part of the CD app (platform-infra's CD runs on its own chain, see [CD](#cd)); it stays deployed until the cleanup. Do not deploy it from the platform app any more. |
+| `<env>-shared-auth` | Invite-only Amazon Cognito User Pool (email sign-in, 12+ character strong password policy, MFA off for now as a non-production exception, retained on stack deletion) with a Managed Login v2 prefix domain, config-driven per-app groups (`hikers-viewer`, `hikers-editor` in `dev`), and SSM Parameter Store exports (`/<env>/shared/auth/user-pool-id`, `/<env>/shared/auth/domain`). The `dev` pool is shared by `dev` and sandboxes for now. Legacy: no longer part of the CD app, it stays deployed until the cleanup. |
+| `<env>-platform-infra-preview-auth` | Dedicated Cognito User Pool for preview environments, a second instance of the auth stack (same settings and groups as `<env>-shared-auth`, no custom attributes, own domain prefix, config in `infra/config/preview-auth/`). Publishes `/<env>/platform-infra/preview-auth/{user-pool-id,domain}`. Deployed by CD (the only stack of the platform app for now). See the [preview README](infra/src/preview/README.md). |
 | `<env>-platform-infra-preview` | Admin-only stack with the preview asset bucket and its bootstrap-version parameter, deployed by the admin from `infra/bin/admin.ts` (never by CD). See [infra/src/preview/README.md](infra/src/preview/README.md); accepted risks: [Residual risks](infra/src/preview/README.md#residual-risks). |
 
 Each stack has its own config folder in `infra/config/<stack>/`:
@@ -31,21 +31,17 @@ Each stack has its own config folder in `infra/config/<stack>/`:
 
 ## First deploy (manual, SSO admin)
 
-The roles stack imports the provider by ARN, so the provider must exist first.
-It belongs to the admin app (`infra/bin/admin.ts`, standard bootstrap roles).
-Pass `-c bootstrap=true` so CDK uses the default bootstrap roles before the scoped
-`dev-platform-infra-cdk-deploy` and `dev-platform-infra-cfn-exec` roles exist
-(any later manual change to `cfn-exec` or `cdk-deploy` also requires
-`-c bootstrap=true`).
+The OIDC provider and every chain role (tiers 0 to 3, including platform-infra's own
+`dev-platform-infra-{github,cdk-deploy,cfn-exec,file-publish}`) belong to the admin app
+(`infra/bin/admin.ts`, standard bootstrap roles). There is no bootstrap mode in the
+platform app: it always uses the scoped synthesizer.
 
 ```sh
 pnpm install
 pnpm test && pnpm lint && pnpm typecheck
 cd infra
-# Fresh account: create the provider with the admin app.
-pnpm exec cdk deploy -a "node bin/admin.ts" -c env=dev dev-platform-infra-github-oidc-provider
-pnpm exec cdk diff -c env=dev -c bootstrap=true dev-shared-github-deploy-roles
-pnpm exec cdk deploy -c env=dev -c bootstrap=true dev-shared-github-deploy-roles
+# Fresh account: create the provider and the CD admin stack with the admin app.
+pnpm exec cdk deploy -a "node bin/admin.ts" -c env=dev dev-platform-infra-github-oidc-provider dev-platform-infra-cd
 ```
 
 ### Import the existing OIDC provider (migration)
@@ -69,10 +65,6 @@ move it to the admin stack:
 The role ARNs are printed as stack outputs. Use them as `role-to-assume` in
 the project's GitHub workflow.
 
-Before CD can deploy `<env>-shared-auth` for the first time, deploy
-`<env>-shared-github-deploy-roles` once manually with `-c bootstrap=true` so
-`<env>-platform-infra-cfn-exec` receives its Cognito and
-`/<env>/shared/auth/*` SSM permissions.
 
 ## Invite a user
 
@@ -192,6 +184,10 @@ Moving `rpsi-common` callers off `@main` (e.g. `@v1`) requires updating
   synthesized `infra/cdk.out`, posting the result as a sticky PR comment (fork
   and Dependabot PRs are skipped).
 
+Pull requests also synthesize the admin app (`pnpm --filter infra cdk:admin:synth`),
+upload it as artifact `cdk-out-admin-dev`, and diff it with the same `cdk-diff`
+workflow (result in the job summary).
+
 ## CD
 
 `.github/workflows/cd.yml` runs on every push to `main` and calls the
@@ -205,10 +201,17 @@ queue in trigger order (`concurrency: cd-dev`, `cancel-in-progress: false`):
    `cdk diff` of the synthesized `infra/cdk.out` to the workflow run summary.
 3. Approval: pauses on the `dev` GitHub Environment until a required reviewer
    approves the deploy after inspecting the diff.
-4. `deploy`: assumes `dev-platform-infra-github-deploy` via OIDC and runs
-   `.github/actions/deploy` (`cdk deploy --all --app cdk.out`) against all
-   stacks using the scoped synthesizer (`dev-platform-infra-cdk-deploy` and
-   `dev-platform-infra-cfn-exec`).
+4. `deploy`: assumes `dev-platform-infra-github` via OIDC and runs
+   `.github/actions/deploy` (`cdk deploy --all --app cdk.out`). The platform app
+   always uses platform-infra's own tier 1a chain: it deploys through
+   `dev-platform-infra-cdk-deploy` and `dev-platform-infra-cfn-exec`, and publishes
+   assets with `dev-platform-infra-file-publish` to the CD asset bucket under the
+   `platform-infra/` prefix. The manifest names no lookup role and no `hnb659fds`
+   role. The former `-c bootstrap=true` mode and its flag parser are removed. The
+   platform app holds only `dev-platform-infra-preview-auth` for now; the roles
+   stack and `dev-shared-auth` left it and stay deployed until the cleanup. Admin
+   stacks (`-cd`, `-preview`, `-sandbox`, the OIDC provider) are deployed by the
+   admin from `infra/bin/admin.ts`.
 
 The `dev` GitHub Environment is configured with a required reviewer and a
 deployment branch policy restricted to `main`.
