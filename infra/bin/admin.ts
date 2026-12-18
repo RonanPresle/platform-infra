@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { App } from 'aws-cdk-lib'
 import { loadCdConfig } from '../src/cd/config.ts'
 import { CdStack, cdStackId } from '../src/cd/stack.ts'
+import { loadSandboxConfig } from '../src/sandbox/config.ts'
+import { SandboxStack, sandboxStackId } from '../src/sandbox/stack.ts'
 import { adminSynthesizer } from '../src/synthesizer.ts'
 import { loadConfig } from '../src/config.ts'
 import { githubOidcProviderConfigSchema } from '../src/github-oidc-provider/config.ts'
@@ -17,6 +19,9 @@ new PreviewStack(app, previewStackId(config.env), { config, synthesizer: adminSy
 
 const cdConfig = loadCdConfig(app.node.tryGetContext('env'))
 new CdStack(app, cdStackId(cdConfig.env), { config: cdConfig, synthesizer: adminSynthesizer() })
+
+const sandboxConfig = loadSandboxConfig(app.node.tryGetContext('env'))
+new SandboxStack(app, sandboxStackId(sandboxConfig.env), { config: sandboxConfig, synthesizer: adminSynthesizer() })
 
 const oidcConfig = loadConfig(
   app.node.tryGetContext('env'),
