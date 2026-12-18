@@ -1,5 +1,6 @@
 // One profile per privilege tier: what the catalog, exec role and boundary builders scope their statements by.
-import { previewResourcePattern, previewRoleResourcePattern, previewStackPattern, previewUserPoolIdReference } from './preview/naming.ts'
+import { userPoolIdReferenceForTier } from './auth/pools.ts'
+import { previewResourcePattern, previewRoleResourcePattern, previewStackPattern } from './preview/naming.ts'
 import { chainName, chainRoleName, stackRolePath, stackRoleResourcePattern } from './tier-naming.ts'
 import type { EnvTier } from './tiers.ts'
 
@@ -26,10 +27,6 @@ export interface TierProfile {
   readonly guardHook: boolean
 }
 
-const userPoolIdReference = (env: string, name: string) => `{{resolve:ssm:/${env}/platform-infra/${name}/user-pool-id}}`
-// Transition: until the phase 4 rename (#73, #75), the CD pool is still published under the `shared` prefix.
-const CD_USER_POOL_ID = (env: string) => `{{resolve:ssm:/${env}/shared/auth/user-pool-id}}`
-
 /** Profile of `tier` for a repo; `env` is the platform environment (the CD environment for `cd`). */
 export function tierProfile(tier: EnvTier, repo: string, env: string): TierProfile {
   const chain = chainName(tier, repo, env)
@@ -43,7 +40,7 @@ export function tierProfile(tier: EnvTier, repo: string, env: string): TierProfi
         rolePath: previewRoleResourcePattern(repo),
         rolePathPrefix: `/preview/${repo}/`,
         parameter: `/preview/${repo}/*`,
-        userPoolId: previewUserPoolIdReference(env),
+        userPoolId: userPoolIdReferenceForTier(env, tier),
         guardHook: true,
       }
     case 'cd':
@@ -54,7 +51,7 @@ export function tierProfile(tier: EnvTier, repo: string, env: string): TierProfi
         rolePath: `role${stackRolePath('cd', repo, env)}*`,
         rolePathPrefix: stackRolePath('cd', repo, env),
         parameter: `/${env}/${repo}/*`,
-        userPoolId: CD_USER_POOL_ID(env),
+        userPoolId: userPoolIdReferenceForTier(env, tier),
         guardHook: false,
       }
     case 'sandbox':
@@ -65,7 +62,7 @@ export function tierProfile(tier: EnvTier, repo: string, env: string): TierProfi
         rolePath: stackRoleResourcePattern('sandbox', repo),
         rolePathPrefix: `/sandbox/${repo}/`,
         parameter: `/sandbox/${repo}/*`,
-        userPoolId: userPoolIdReference(env, 'sandbox-auth'),
+        userPoolId: userPoolIdReferenceForTier(env, tier),
         guardHook: false,
       }
   }

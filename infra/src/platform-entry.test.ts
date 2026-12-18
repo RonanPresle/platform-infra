@@ -14,13 +14,13 @@ describe('platform (CD) app entry point', () => {
     expect(bin).not.toMatch(/GithubDeployRolesStack|stackName\(/)
   })
 
-  it('synthesizes only the preview-auth stack, on the scoped chain', () => {
+  it('synthesizes only the three auth pool stacks, on the scoped chain', () => {
     const out = mkdtempSync(join(tmpdir(), 'platform-entry-'))
     try {
       execFileSync('pnpm', ['cdk', 'synth', '-q', '-c', 'env=dev', '--output', out], { cwd: infraDir, stdio: 'pipe' })
       const manifest = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'))
       const stacks = Object.entries<any>(manifest.artifacts).filter(([, a]) => a.type === 'aws:cloudformation:stack')
-      expect(stacks.map(([id]) => id)).toEqual(['dev-platform-infra-preview-auth'])
+      expect(stacks.map(([id]) => id).sort()).toEqual(['dev-platform-infra-auth', 'dev-platform-infra-preview-auth', 'dev-platform-infra-sandbox-auth'])
       const props = stacks[0][1].properties
       expect(props.assumeRoleArn).toContain('role/dev-platform-infra-cdk-deploy')
       expect(props.cloudFormationExecutionRoleArn).toContain('role/dev-platform-infra-cfn-exec')

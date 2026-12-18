@@ -101,6 +101,15 @@ describe('cfn-exec transition and unions', () => {
     expect(JSON.stringify(ssm.Resource)).toContain('parameter/dev/shared/*')
   })
 
+  it('scopes the Hikers exec role to the dev pool published by dev-platform-infra-auth', () => {
+    const withClient = { ...hikers, resourceTypes: [...hikers.resourceTypes, 'AWS::Cognito::UserPoolClient'] }
+    const t = Template.fromStack(new CdStack(new App(), 'pool', { config: { ...config, repos: [withClient, platform] } }))
+    const exec: any = Object.values(t.findResources('AWS::IAM::Role')).find((r: any) => r.Properties.RoleName === 'dev-hikers-cfn-exec')
+    const text = JSON.stringify(exec.Properties.Policies[0].PolicyDocument.Statement)
+    expect(text).toContain('{{resolve:ssm:/dev/platform-infra/auth/user-pool-id}}')
+    expect(text).not.toContain('/dev/shared/auth')
+  })
+
   it('gives platform-infra its own parameter and pool actions only', () => {
     const text = JSON.stringify(inline('dev-platform-infra-cfn-exec'))
     expect(text).toContain('cognito-idp:CreateUserPool')

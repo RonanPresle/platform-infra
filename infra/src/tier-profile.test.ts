@@ -39,8 +39,8 @@ describe('tier profiles', () => {
     })
   })
 
-  it('reads the CD pool under the shared prefix until the phase 4 rename', () => {
-    expect(tierProfile('cd', 'hikers', 'dev').userPoolId).toBe('{{resolve:ssm:/dev/shared/auth/user-pool-id}}')
+  it('reads the CD pool from the platform-infra auth parameter', () => {
+    expect(tierProfile('cd', 'hikers', 'dev').userPoolId).toBe('{{resolve:ssm:/dev/platform-infra/auth/user-pool-id}}')
     expect(tierProfile('cd', 'platform-infra', 'dev').parameter).toBe('/dev/platform-infra/*')
   })
 
