@@ -50,17 +50,6 @@ function synth(entry: string): any[] {
   }
 }
 
-/**
- * Legacy flat deploy roles (github-deploy-roles) still assume the bootstrap roles. The per-repo chains replace them;
- * delete each entry as its role goes. Anything not listed here must never assume hnb659fds.
- */
-const LEGACY_ALLOWED = [
-  'devhikersgithubdeployBA89856C/AssumeCdkBootstrapRoles',
-  'devplatforminfragithubdeploy74C4936C/AssumeScopedCdkRoles',
-  'devplatforminfragithubdiffABFD7679/AssumeCdkLookupRole',
-  'devhikersgithubdiffCFD12441/AssumeCdkLookupRole',
-]
-
 // The hnb659fds roles are tier 0 (ADR 0001): no policy of either app may let a role assume them, directly or through `*`.
 describe('hnb659fds invariant, both apps', () => {
   const templates: any[] = []
@@ -80,7 +69,7 @@ describe('hnb659fds invariant, both apps', () => {
         .filter((s) => s.NotResource !== undefined || resources(s).some((r) => r === '"*"' || r.includes('hnb659fds')))
         .map(() => p.where),
     )
-    expect(offending.filter((w) => !LEGACY_ALLOWED.includes(w))).toEqual([])
+    expect(offending).toEqual([])
   })
 
   it('every boundary denies sts:AssumeRole on cdk-hnb659fds-*', () => {
