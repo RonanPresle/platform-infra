@@ -1,24 +1,18 @@
-import { previewChainRoleName } from '../naming.ts'
-import type { CatalogEntry, NamePatterns, PolicyStatementJson } from './types.ts'
+import type { CatalogEntry, TierProfile, PolicyStatementJson } from './types.ts'
 
-/** `role/preview/<repo>/*` -> `<repo>`. */
-function repoOf(p: NamePatterns): string {
-  return p.rolePath.split('/')[2]!
-}
-
-const rolesArn = (p: NamePatterns) => `arn:*:iam::*:${p.rolePath}`
+const rolesArn = (p: TierProfile) => `arn:*:iam::*:${p.rolePath}`
 
 /** Every mutation of a role's trust, policies or boundary needs the repo's boundary on the role. */
-function withBoundary(p: NamePatterns, actions: string[]): PolicyStatementJson {
+function withBoundary(p: TierProfile, actions: string[]): PolicyStatementJson {
   return {
     Effect: 'Allow',
     Action: actions,
     Resource: [rolesArn(p)],
-    Condition: { StringEquals: { 'iam:PermissionsBoundary': `arn:*:iam::*:policy/${previewChainRoleName(repoOf(p), 'boundary')}` } },
+    Condition: { StringEquals: { 'iam:PermissionsBoundary': `arn:*:iam::*:policy/${p.boundaryName}` } },
   }
 }
 
-/** Roles under `role/preview/<repo>/*`: created with the boundary, passable only from that path. */
+/** Roles under the profile's role path: created with the boundary, passable only from that path. */
 export const IAM_ROLE: CatalogEntry = {
   execRoleStatements: (p) => [
     withBoundary(p, ['iam:CreateRole', 'iam:AttachRolePolicy', 'iam:UpdateAssumeRolePolicy']),
@@ -27,7 +21,7 @@ export const IAM_ROLE: CatalogEntry = {
       Action: ['iam:DeleteRole', 'iam:DetachRolePolicy', 'iam:GetRole', 'iam:ListAttachedRolePolicies', 'iam:ListRolePolicies', 'iam:TagRole', 'iam:UntagRole', 'iam:UpdateRole'],
       Resource: [rolesArn(p)],
     },
-    // Lambda is the only catalog service that takes a preview role; the Lambda entry carries the same condition.
+    // Lambda is the only catalog service that takes a role; the Lambda entry carries the same condition.
     {
       Effect: 'Allow',
       Action: ['iam:PassRole'],
@@ -36,7 +30,7 @@ export const IAM_ROLE: CatalogEntry = {
     },
   ],
   readOnlyActions: [],
-  // The boundary denies iam:*: preview code never touches IAM at runtime.
+  // The boundary denies iam:*: stack code never touches IAM at runtime.
   runtimeStatements: () => [],
   guardRules: [
     `# A role the stack makes carries the repo's permissions boundary, with the repo read from the stack name.

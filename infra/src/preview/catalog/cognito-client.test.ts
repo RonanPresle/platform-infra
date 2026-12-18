@@ -1,3 +1,4 @@
+import { previewProfile } from '../chain.ts'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,7 +14,7 @@ const hasGuard = spawnSync(GUARD, ['--version']).status === 0
 
 const types = [...COGNITO_CLIENT_TYPES]
 const poolRef = '{{resolve:ssm:/dev/platform-infra/preview-auth/user-pool-id}}'
-const input = { repo: 'hikers', env: 'dev', partition: 'aws', region: 'ca-central-1', account: '111111111111', bucketArn: 'arn:aws:s3:::assets' }
+const input = { profile: previewProfile('hikers', 'dev'), env: 'dev', partition: 'aws', region: 'ca-central-1', account: '111111111111', bucketArn: 'arn:aws:s3:::assets' }
 const exec = execRoleStatements({ ...input, resourceTypes: types })
 
 describe('Cognito client catalog entry', () => {
@@ -48,7 +49,7 @@ describe('Cognito client catalog entry', () => {
   })
 
   it('adds nothing to the boundary', () => {
-    const b = boundaryStatements({ repo: 'hikers', env: 'dev', partition: 'aws', account: '111111111111', resourceTypes: types })
+    const b = boundaryStatements({ profile: previewProfile('hikers', 'dev'), env: 'dev', partition: 'aws', account: '111111111111', resourceTypes: types })
     expect(JSON.stringify(b)).not.toContain('cognito-idp')
   })
 

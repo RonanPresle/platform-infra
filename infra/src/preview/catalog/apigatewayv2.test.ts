@@ -1,3 +1,4 @@
+import { previewProfile } from '../chain.ts'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,7 +8,7 @@ import { APIGATEWAY_V2, APIGATEWAY_V2_TYPES } from './apigatewayv2.ts'
 import { PREVIEW_CATALOG } from './index.ts'
 import { boundaryStatements, execRoleStatements } from '../chain.ts'
 
-const patterns = { stack: 'pr-*-hikers', resource: 'pr-*-hikers-*', rolePath: 'role/preview/hikers/*', previewUserPoolId: 'POOL' }
+const patterns = previewProfile('hikers', 'dev')
 
 describe('ApiGatewayV2 catalog entry', () => {
   it('is registered for all five types', () => {
@@ -31,10 +32,10 @@ describe('ApiGatewayV2 catalog entry', () => {
   })
 
   it('appears once in the generated exec role when all five types are listed', () => {
-    const input = { repo: 'hikers', env: 'dev', partition: 'aws', region: 'ca-central-1', account: '111111111111', bucketArn: 'arn:aws:s3:::b', resourceTypes: [...APIGATEWAY_V2_TYPES] }
+    const input = { profile: previewProfile('hikers', 'dev'), env: 'dev', partition: 'aws', region: 'ca-central-1', account: '111111111111', bucketArn: 'arn:aws:s3:::b', resourceTypes: [...APIGATEWAY_V2_TYPES] }
     const stmts = execRoleStatements(input).filter((s) => s.Action.includes('apigateway:GET'))
     expect(stmts).toHaveLength(1)
-    expect(boundaryStatements({ repo: 'hikers', env: 'dev', partition: 'aws', account: '111111111111', resourceTypes: [...APIGATEWAY_V2_TYPES] }).some((s) => s.Action.some((a) => a.startsWith('apigateway')))).toBe(false)
+    expect(boundaryStatements({ profile: previewProfile('hikers', 'dev'), env: 'dev', partition: 'aws', account: '111111111111', resourceTypes: [...APIGATEWAY_V2_TYPES] }).some((s) => s.Action.some((a) => a.startsWith('apigateway')))).toBe(false)
   })
 })
 

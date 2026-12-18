@@ -5,7 +5,7 @@ import { IAM_POLICY, IAM_ROLE } from './iam.ts'
 import { LAMBDA_FUNCTION, LAMBDA_PERMISSION, LOG_GROUP } from './lambda-logs.ts'
 import type { CatalogEntry } from './types.ts'
 
-export type { Catalog, CatalogEntry, NamePatterns, PolicyStatementJson } from './types.ts'
+export type { Catalog, CatalogEntry, TierProfile, PolicyStatementJson } from './types.ts'
 export { NOT_DELETE } from './types.ts'
 
 /** Keyed by CloudFormation resource type, e.g. `AWS::Lambda::Function`. */

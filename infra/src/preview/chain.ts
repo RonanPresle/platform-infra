@@ -1,15 +1,7 @@
-import type { Catalog, CatalogEntry, NamePatterns, PolicyStatementJson } from './catalog/index.ts'
+import { tierProfile, type TierProfile } from '../tier-profile.ts'
+import type { EnvTier } from '../tiers.ts'
+import type { Catalog, CatalogEntry, PolicyStatementJson } from './catalog/index.ts'
 import { PREVIEW_CATALOG } from './catalog/index.ts'
-import { previewChainRoleName, previewResourcePattern, previewRoleResourcePattern, previewStackPattern, previewUserPoolIdReference } from './naming.ts'
-
-export function namePatterns(repo: string, env: string): NamePatterns {
-  return {
-    stack: previewStackPattern(repo),
-    resource: previewResourcePattern(repo),
-    rolePath: previewRoleResourcePattern(repo),
-    previewUserPoolId: previewUserPoolIdReference(env),
-  }
-}
 
 function entries(catalog: Catalog, resourceTypes: readonly string[]): CatalogEntry[] {
   const found = resourceTypes.map((type) => {
@@ -52,7 +44,8 @@ function hookDenyStatements(partition: string): PolicyStatementJson[] {
 }
 
 export interface ExecPolicyInput {
-  repo: string
+  /** Tier profile the statements are scoped by. */
+  profile: TierProfile
   env: string
   partition: string
   region: string
@@ -64,15 +57,14 @@ export interface ExecPolicyInput {
 
 /** Exec-role statements: catalog statements, unscoped reads, asset read and deploy-time SSM read. No Hook or Type actions. */
 export function execRoleStatements(input: ExecPolicyInput): PolicyStatementJson[] {
-  const { repo, env, partition, region, account, bucketArn, resourceTypes, catalog = PREVIEW_CATALOG } = input
+  const { profile, env, partition, region, account, bucketArn, resourceTypes, catalog = PREVIEW_CATALOG } = input
   const selected = entries(catalog, resourceTypes)
-  const patterns = namePatterns(repo, env)
   const reads = [...new Set(selected.flatMap((e) => e.readOnlyActions))]
   const ssm = (path: string) => `arn:${partition}:ssm:${region}:${account}:parameter/${env}/${path}/*`
   return [
-    ...selected.flatMap((e) => e.execRoleStatements(patterns)),
+    ...selected.flatMap((e) => e.execRoleStatements(profile)),
     ...(reads.length > 0 ? [{ Effect: 'Allow' as const, Action: reads, Resource: ['*'] }] : []),
-    { Effect: 'Allow', Action: ['s3:GetObject'], Resource: [`${bucketArn}/${repo}/*`] },
+    { Effect: 'Allow', Action: ['s3:GetObject'], Resource: [`${bucketArn}/${profile.repo}/*`] },
     // Deploy-time SSM resolution; the dual read stays until #73 renames.
     { Effect: 'Allow', Action: ['ssm:GetParameters'], Resource: [ssm('platform-infra'), ssm('shared')] },
     ...hookDenyStatements(partition),
@@ -80,7 +72,7 @@ export function execRoleStatements(input: ExecPolicyInput): PolicyStatementJson[
 }
 
 export interface BoundaryInput {
-  repo: string
+  profile: TierProfile
   env: string
   partition: string
   account: string
@@ -90,11 +82,10 @@ export interface BoundaryInput {
 
 /** Boundary statements: union of runtime statements, then fixed Denies. */
 export function boundaryStatements(input: BoundaryInput): PolicyStatementJson[] {
-  const { repo, env, partition, account, resourceTypes, catalog = PREVIEW_CATALOG } = input
-  const patterns = namePatterns(repo, env)
-  const boundaryArn = `arn:${partition}:iam::${account}:policy/${previewChainRoleName(repo, 'boundary')}`
+  const { profile, partition, account, resourceTypes, catalog = PREVIEW_CATALOG } = input
+  const boundaryArn = `arn:${partition}:iam::${account}:policy/${profile.boundaryName}`
   return [
-    ...entries(catalog, resourceTypes).flatMap((e) => e.runtimeStatements(patterns)),
+    ...entries(catalog, resourceTypes).flatMap((e) => e.runtimeStatements(profile)),
     { Effect: 'Deny', Action: ['iam:*', 'sts:AssumeRole', 'organizations:*', 'cloudformation:*'], Resource: ['*'] },
     {
       Effect: 'Deny',
@@ -106,12 +97,17 @@ export function boundaryStatements(input: BoundaryInput): PolicyStatementJson[] 
       ],
       Resource: [boundaryArn],
     },
+    // The standard CDK bootstrap roles (hnb659fds) belong to tier 0: no chain assumes them, whatever else allows it.
+    { Effect: 'Deny', Action: ['sts:AssumeRole'], Resource: [`arn:${partition}:iam::*:role/cdk-hnb659fds-*`] },
     // These two act on roles, not on the policy: deny them on every role the chain owns.
     {
       Effect: 'Deny',
       Action: ['iam:DeleteRolePermissionsBoundary', 'iam:PutRolePermissionsBoundary'],
-      Resource: [`arn:${partition}:iam::${account}:role/preview/${repo}/*`, `arn:${partition}:iam::${account}:role/preview-${repo}-*`],
+      Resource: [`arn:${partition}:iam::${account}:role${profile.rolePathPrefix}*`, `arn:${partition}:iam::${account}:role/${profile.chain}-*`],
     },
     ...hookDenyStatements(partition),
   ]
 }
+
+/** Profile of the preview tier, the only one used so far. */
+export const previewProfile = (repo: string, env: string): TierProfile => tierProfile('preview' satisfies EnvTier, repo, env)

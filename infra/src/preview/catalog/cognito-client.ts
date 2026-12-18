@@ -1,6 +1,6 @@
-import { NOT_DELETE, type CatalogEntry, type NamePatterns } from './types.ts'
+import { NOT_DELETE, type CatalogEntry, type TierProfile } from './types.ts'
 
-const userPoolArn = (p: NamePatterns) => `arn:*:cognito-idp:*:*:userpool/${p.previewUserPoolId}`
+const userPoolArn = (p: TierProfile) => `arn:*:cognito-idp:*:*:userpool/${p.userPoolId}`
 
 // Callback and logout URLs: a loopback host (any port and path), or the own API's endpoint (see CLIENT_GUARD).
 const LOOPBACK_URL = '/^http:\\/\\/(localhost|127\\.0\\.0\\.1|\\[::1\\])(:[0-9]+)?(\\/.*)?$/'

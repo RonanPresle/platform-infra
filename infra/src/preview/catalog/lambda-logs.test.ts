@@ -1,3 +1,4 @@
+import { previewProfile } from '../chain.ts'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,7 +13,7 @@ const hasGuard = spawnSync(GUARD, ['--version']).status === 0
 
 const types = ['AWS::Lambda::Function', 'AWS::Lambda::Permission', 'AWS::Logs::LogGroup']
 const exec = execRoleStatements({
-  repo: 'hikers',
+  profile: previewProfile('hikers', 'dev'),
   env: 'dev',
   partition: 'aws',
   region: 'ca-central-1',
@@ -20,7 +21,7 @@ const exec = execRoleStatements({
   bucketArn: 'arn:aws:s3:::assets',
   resourceTypes: types,
 })
-const boundary = boundaryStatements({ repo: 'hikers', env: 'dev', partition: 'aws', account: '111111111111', resourceTypes: types })
+const boundary = boundaryStatements({ profile: previewProfile('hikers', 'dev'), env: 'dev', partition: 'aws', account: '111111111111', resourceTypes: types })
 
 describe('lambda and log group catalog entries', () => {
   it('scope the exec role to pr-*-<repo>-* functions and /aws/lambda/ log groups', () => {
@@ -69,7 +70,7 @@ describe('lambda and log group catalog entries', () => {
   })
 
   it('contribute nothing to a repo that does not list them', () => {
-    expect(JSON.stringify(execRoleStatements({ repo: 'hikers', env: 'dev', partition: 'aws', region: 'r', account: '1', bucketArn: 'b', resourceTypes: [] }))).not.toContain('lambda:')
+    expect(JSON.stringify(execRoleStatements({ profile: previewProfile('hikers', 'dev'), env: 'dev', partition: 'aws', region: 'r', account: '1', bucketArn: 'b', resourceTypes: [] }))).not.toContain('lambda:')
   })
 })
 

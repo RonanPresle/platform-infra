@@ -1,3 +1,4 @@
+import { previewProfile } from '../chain.ts'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,7 +13,7 @@ const hasGuard = spawnSync(GUARD, ['--version']).status === 0
 
 const types = ['AWS::IAM::Role', 'AWS::IAM::Policy']
 const exec = () =>
-  execRoleStatements({ repo: 'hikers', env: 'dev', partition: 'aws', region: 'ca-central-1', account: '111111111111', bucketArn: 'arn:aws:s3:::b', resourceTypes: types })
+  execRoleStatements({ profile: previewProfile('hikers', 'dev'), env: 'dev', partition: 'aws', region: 'ca-central-1', account: '111111111111', bucketArn: 'arn:aws:s3:::b', resourceTypes: types })
 const BOUNDARY = 'arn:*:iam::*:policy/preview-hikers-boundary'
 const ROLES = 'arn:*:iam::*:role/preview/hikers/*'
 const iamStatements = () => exec().filter((s) => s.Action.some((a) => a.startsWith('iam:')))
@@ -48,7 +49,7 @@ describe('IAM catalog entries', () => {
   it('grants nothing beyond the path and adds no unscoped reads or runtime statements', () => {
     for (const s of iamStatements()) expect(s.Resource).toEqual([ROLES])
     expect(PREVIEW_CATALOG['AWS::IAM::Role']!.readOnlyActions).toEqual([])
-    expect(boundaryStatements({ repo: 'hikers', env: 'dev', partition: 'aws', account: '1', resourceTypes: types }).filter((s) => s.Effect === 'Allow')).toEqual([])
+    expect(boundaryStatements({ profile: previewProfile('hikers', 'dev'), env: 'dev', partition: 'aws', account: '1', resourceTypes: types }).filter((s) => s.Effect === 'Allow')).toEqual([])
   })
 })
 

@@ -33,6 +33,8 @@ export const previewAssetBucketName = (env: string, account: string, region: str
 export const previewRulesBucketName = (env: string, account: string, region: string | undefined) => previewBucketName('rules', env, account, region)
 
 export const PREVIEW_HOOK_ALIAS = 'Private::Guard::PreviewGuard'
+/** Stack name filter of the Guard Hook: previews only. */
+export const PREVIEW_HOOK_STACK_FILTER = 'pr-*'
 export const PREVIEW_RULES_KEY = 'preview.guard'
 
 export function previewBootstrapVersionParameter(env: string): string {

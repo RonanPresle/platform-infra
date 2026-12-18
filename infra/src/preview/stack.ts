@@ -5,7 +5,7 @@ import { StringParameter } from 'aws-cdk-lib/aws-ssm'
 import type { Construct } from 'constructs'
 import type { PreviewConfig } from './config.ts'
 import type { Catalog, PolicyStatementJson } from './catalog/index.ts'
-import { boundaryStatements, execRoleStatements } from './chain.ts'
+import { boundaryStatements, execRoleStatements, previewProfile } from './chain.ts'
 import { GITHUB_OIDC_HOST } from '../github-oidc.ts'
 import { cdkDeployStatements, githubRoleStatements, previewOidcConditions } from './deploy-roles.ts'
 import { filePublishStatements } from './chain-statements.ts'
@@ -136,7 +136,7 @@ export class PreviewStack extends Stack {
         inlinePolicies: {
           Exec: policyDoc(
             execRoleStatements({
-              repo, env, partition: this.partition, region, account, resourceTypes,
+              profile: previewProfile(repo, env), env, partition: this.partition, region, account, resourceTypes,
               bucketArn: this.assetBucket.bucketArn, catalog: props.catalog,
             }),
           ),
@@ -144,7 +144,7 @@ export class PreviewStack extends Stack {
       })
       new ManagedPolicy(this, `${repo}Boundary`, {
         managedPolicyName: previewChainRoleName(repo, 'boundary'),
-        document: policyDoc(boundaryStatements({ repo, env, partition: this.partition, account, resourceTypes, catalog: props.catalog })),
+        document: policyDoc(boundaryStatements({ profile: previewProfile(repo, env), env, partition: this.partition, account, resourceTypes, catalog: props.catalog })),
       })
     }
 
