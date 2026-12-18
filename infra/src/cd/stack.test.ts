@@ -7,7 +7,7 @@ import { CdStack } from './stack.ts'
 const account = '111111111111'
 const hikers = { owner: 'Owner', ownerId: '1', repo: 'hikers', repoId: '2', resourceTypes: ['AWS::Lambda::Function', 'AWS::IAM::Role'] }
 const platform = { owner: 'Owner', ownerId: '1', repo: 'platform-infra', repoId: '3', resourceTypes: ['AWS::SSM::Parameter', 'AWS::Cognito::UserPool'] }
-const config: CdConfig = { env: 'dev', account, region: 'ca-central-1', repos: [hikers, platform] }
+const config: CdConfig = { env: 'dev', account, region: 'ca-central-1', repos: [hikers, platform], diffRepos: [hikers, platform] }
 
 const template = Template.fromStack(new CdStack(new App(), 'test', { config }))
 const role = (name: string): any => Object.values(template.findResources('AWS::IAM::Role')).find((r: any) => r.Properties.RoleName === name)
@@ -154,4 +154,44 @@ describe('admin app wiring', () => {
     const { adminSynthesizer } = await import('../synthesizer.ts')
     expect((adminSynthesizer() as any).props.useLookupRoleForStackOperations).toBe(false)
   })
+})
+
+describe.each(['hikers', 'platform-infra'])('diff role of %s', (repo) => {
+  const name = `dev-${repo}-github-diff`
+  const claim = `repo:Owner@1/${repo}@${repo === 'hikers' ? 2 : 3}`
+  const wf = 'job_workflow_ref:RonanPresle/rpsi-common/.github/workflows/cdk-diff.yml@refs/heads/main'
+
+  it('trusts the PR merge ref and main of cdk-diff.yml only', () => {
+    const [stmt] = role(name).Properties.AssumeRolePolicyDocument.Statement
+    expect(stmt.Action).toBe('sts:AssumeRoleWithWebIdentity')
+    expect(stmt.Condition).toEqual({
+      StringEquals: { 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com' },
+      StringLike: {
+        'token.actions.githubusercontent.com:sub': [`${claim}:pull_request:ref:refs/pull/*/merge:${wf}`, `${claim}:ref:refs/heads/main:ref:refs/heads/main:${wf}`],
+      },
+    })
+  })
+
+  it('may only describe stacks and read templates of its own stacks', () => {
+    const stmts = inline(name)
+    expect(stmts).toHaveLength(1)
+    expect(stmts[0].Effect).toBe('Allow')
+    expect(stmts[0].Action).toEqual(['cloudformation:DescribeStacks', 'cloudformation:GetTemplate'])
+    expect(stmts[0].Resource.map((r: any) => JSON.stringify(r))).toEqual([
+      expect.stringContaining(`stack/dev-${repo}/*`),
+      expect.stringContaining(`stack/dev-${repo}-*/*`),
+    ])
+    expect(JSON.stringify(stmts)).not.toContain('aws:ResourceTag')
+  })
+
+  it('has no managed policy and no other inline policy', () => {
+    expect(role(name).Properties.Policies).toHaveLength(1)
+    expect(role(name).Properties.ManagedPolicyArns).toBeUndefined()
+  })
+})
+
+it('creates no diff role for a repo without a diff block', () => {
+  const t = Template.fromStack(new CdStack(new App(), 'nodiff', { config: { ...config, diffRepos: [] } }))
+  const names = Object.values(t.findResources('AWS::IAM::Role')).map((r: any) => r.Properties.RoleName)
+  expect(names.filter((n) => n.endsWith('-github-diff'))).toEqual([])
 })

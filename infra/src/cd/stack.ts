@@ -10,7 +10,7 @@ import { filePublishStatements } from '../preview/chain-statements.ts'
 import { tierAssetBucketName } from '../tier-naming.ts'
 import { tierProfile } from '../tier-profile.ts'
 import type { CdConfig } from './config.ts'
-import { cdDeployStatements, cdGithubRoleStatements, cdOidcConditions, cdRoleName, cdStackId } from './chain.ts'
+import { cdDeployStatements, cdGithubRoleStatements, diffOidcConditions, diffStatements, cdOidcConditions, cdRoleName, cdStackId } from './chain.ts'
 
 export { cdStackId }
 
@@ -39,6 +39,14 @@ export class CdStack extends Stack {
       'GithubOidcProvider',
       `arn:${this.partition}:iam::${account}:oidc-provider/${GITHUB_OIDC_HOST}`,
     )
+
+    for (const { owner, ownerId, repo, repoId } of props.config.diffRepos ?? []) {
+      new Role(this, `${repo}GithubDiffRole`, {
+        roleName: cdRoleName(env, repo, 'github-diff'),
+        assumedBy: new WebIdentityPrincipal(provider.oidcProviderArn, diffOidcConditions({ owner, ownerId, repo, repoId })),
+        inlinePolicies: { Diff: policyDoc(diffStatements(env, repo, this.partition, region, account)) },
+      })
+    }
 
     for (const { repo, resourceTypes, owner, ownerId, repoId } of repos) {
       const profile = tierProfile('cd', repo, env)

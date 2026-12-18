@@ -34,6 +34,7 @@
       repoId: '1448450411',
       resourceTypes: ['AWS::Cognito::UserPool', 'AWS::Cognito::UserPoolDomain', 'AWS::Cognito::UserPoolGroup', 'AWS::SSM::Parameter'],
       cd: [{ environment: 'dev' }],
+      diff: [{ environment: 'dev' }],
     },
   ],
 }
