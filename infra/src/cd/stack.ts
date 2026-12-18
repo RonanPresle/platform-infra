@@ -7,7 +7,7 @@ import { GITHUB_OIDC_HOST } from '../github-oidc.ts'
 import type { Catalog, PolicyStatementJson } from '../preview/catalog/index.ts'
 import { boundaryStatements, execRoleStatements } from '../preview/chain.ts'
 import { filePublishStatements } from '../preview/chain-statements.ts'
-import { tierAssetBucketName } from '../tier-naming.ts'
+import { tierAssetBucketName, type ChainRole } from '../tier-naming.ts'
 import { tierProfile } from '../tier-profile.ts'
 import type { CdConfig } from './config.ts'
 import { cdDeployStatements, cdGithubRoleStatements, diffOidcConditions, diffStatements, cdOidcConditions, cdRoleName, cdStackId } from './chain.ts'
@@ -29,7 +29,7 @@ export class CdStack extends Stack {
     super(scope, id, { ...props, env: { account, region } })
 
     this.assetBucket = createAssetBucket(this, 'AssetBucket', tierAssetBucketName(env, 'cd', account, region))
-    const roleArn = (repo: string, role: Parameters<typeof cdRoleName>[2]) =>
+    const roleArn = (repo: string, role: ChainRole) =>
       Fn.sub(`arn:\${AWS::Partition}:iam::${account}:role/${cdRoleName(env, repo, role)}`)
     const policyDoc = (statements: PolicyStatementJson[]) => PolicyDocument.fromJson({ Version: '2012-10-17', Statement: statements })
     addRepoPrefixPolicies(this.assetBucket, repos.map(({ repo }) => repo), roleArn)

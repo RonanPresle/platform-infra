@@ -3,27 +3,12 @@ import {
   CHAIN_ROLES,
   chainName,
   chainRoleName,
-  repoParameterName,
-  repoResourceName,
-  repoStackName,
   stackRolePath,
   stackRoleResourcePattern,
   tierAssetBucketName,
 } from './tier-naming.ts'
 
 describe('tier naming', () => {
-  it('names stacks and resources', () => {
-    expect(repoStackName('dev', 'hikers')).toBe('dev-hikers')
-    expect(repoStackName('sb-rpe', 'hikers', 'api')).toBe('sb-rpe-hikers-api')
-    expect(repoStackName('pr-12', 'hikers')).toBe('pr-12-hikers')
-    expect(repoStackName('dev', 'platform-infra', 'auth')).toBe('dev-platform-infra-auth')
-    expect(repoResourceName('dev', 'hikers', 'table')).toBe('dev-hikers-table')
-  })
-
-  it('names published parameters', () => {
-    expect(repoParameterName('dev', 'platform-infra', 'auth', 'user-pool-id')).toBe('/dev/platform-infra/auth/user-pool-id')
-  })
-
   it('keys CD and diff chains by environment and the others by tier', () => {
     expect(chainName('cd', 'hikers', 'dev')).toBe('dev-hikers')
     expect(chainName('diff', 'hikers', 'dev')).toBe('dev-hikers')

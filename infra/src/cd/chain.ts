@@ -2,33 +2,17 @@
 import type { Environment } from '../config.ts'
 import { commonWorkflowRef, GITHUB_OIDC_HOST } from '../github-oidc.ts'
 import { githubOidcProviderStackId } from '../github-oidc-provider/stack.ts'
-import { iamRole, passExecRole, requireExecRole, type RepoIdentity } from '../preview/chain-statements.ts'
+import { CFN_ACTIONS, execRoleDeployStatements, stackArn } from '../deploy-statements.ts'
+import { iamRole, type RepoIdentity } from '../preview/chain-statements.ts'
 import type { PolicyStatementJson } from '../preview/catalog/index.ts'
 import { previewStackId } from '../preview/stack.ts'
+import { sandboxStackId } from '../sandbox/chain.ts'
 import { chainName, chainRoleName, type ChainRole } from '../tier-naming.ts'
 
 export const cdStackId = (env: string) => `${env}-platform-infra-cd`
-export const sandboxStackId = (env: string) => `${env}-platform-infra-sandbox`
 
 /** Name of a role of the repo's CD chain, e.g. `dev-hikers-cdk-deploy`. */
 export const cdRoleName = (env: string, repo: string, role: ChainRole) => chainRoleName(chainName('cd', repo, env), role)
-
-const CFN_ACTIONS = [
-  'cloudformation:CreateChangeSet',
-  'cloudformation:CreateStack',
-  'cloudformation:DeleteChangeSet',
-  'cloudformation:DeleteStack',
-  'cloudformation:DescribeChangeSet',
-  'cloudformation:DescribeStackEvents',
-  'cloudformation:DescribeStackResources',
-  'cloudformation:DescribeStacks',
-  'cloudformation:ExecuteChangeSet',
-  'cloudformation:GetTemplate',
-  'cloudformation:ListStackResources',
-  'cloudformation:UpdateStack',
-]
-// Actions that take a service role; each must carry the repo's exec role.
-const ROLE_ARN_ACTIONS = ['cloudformation:CreateChangeSet', 'cloudformation:CreateStack', 'cloudformation:UpdateStack', 'cloudformation:DeleteStack']
 
 /** The only token the CD role accepts: a `cd.yml` run on `main` in the `<env>` environment. */
 export function cdOidcSub({ owner, ownerId, repo, repoId }: RepoIdentity, env: string): string {
@@ -65,20 +49,11 @@ export interface CdDeployPolicyInput {
 
 /** Statements of `<env>-<repo>-cdk-deploy`. */
 export function cdDeployStatements({ repo, env, partition, region, account, bucketArn }: CdDeployPolicyInput): PolicyStatementJson[] {
-  const execRole = iamRole(partition, account, cdRoleName(env, repo, 'cfn-exec'))
-  const stack = (pattern: string) => `arn:${partition}:cloudformation:${region}:${account}:stack/${pattern}/*`
+  const stack = (pattern: string) => stackArn(partition, region, account, pattern)
   return [
     { Effect: 'Allow', Action: CFN_ACTIONS, Resource: [stack(`${env}-${repo}`), stack(`${env}-${repo}-*`)] },
     { Effect: 'Deny', Action: ['cloudformation:*'], Resource: adminStackNames(env).map(stack) },
-    ...requireExecRole(ROLE_ARN_ACTIONS, execRole),
-    {
-      Effect: 'Deny',
-      Action: ['cloudformation:CreateChangeSet'],
-      Resource: ['*'],
-      Condition: { Null: { 'cloudformation:ImportResourceTypes': 'false' } },
-    },
-    passExecRole(execRole),
-    { Effect: 'Allow', Action: ['s3:GetObject'], Resource: [`${bucketArn}/${repo}/*`] },
+    ...execRoleDeployStatements(partition, account, cdRoleName(env, repo, 'cfn-exec'), bucketArn, repo),
   ]
 }
 
@@ -96,6 +71,6 @@ export function diffOidcConditions({ owner, ownerId, repo, repoId }: RepoIdentit
 
 /** Statements of `<env>-<repo>-github-diff`: read the repo's own stacks and templates, nothing else. */
 export function diffStatements(env: string, repo: string, partition: string, region: string, account: string): PolicyStatementJson[] {
-  const stack = (pattern: string) => `arn:${partition}:cloudformation:${region}:${account}:stack/${pattern}/*`
+  const stack = (pattern: string) => stackArn(partition, region, account, pattern)
   return [{ Effect: 'Allow', Action: ['cloudformation:DescribeStacks', 'cloudformation:GetTemplate'], Resource: [stack(`${env}-${repo}`), stack(`${env}-${repo}-*`)] }]
 }

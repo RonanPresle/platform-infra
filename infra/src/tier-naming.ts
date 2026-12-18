@@ -4,21 +4,6 @@ import type { EnvTier } from './tiers.ts'
 
 export const PLATFORM_REPO = 'platform-infra'
 
-/** Stack of a repo in an environment: `<env>-<repo>` or `<env>-<repo>-<purpose>`. */
-export function repoStackName(env: string, repo: string, purpose?: string): string {
-  return purpose ? `${env}-${repo}-${purpose}` : `${env}-${repo}`
-}
-
-/** Resource of a repo in an environment: `<env>-<repo>-<purpose>`. */
-export function repoResourceName(env: string, repo: string, purpose: string): string {
-  return `${env}-${repo}-${purpose}`
-}
-
-/** SSM parameter published by a stack: `/<env>/<repo>/<name>/<key>`. */
-export function repoParameterName(env: string, repo: string, name: string, key: string): string {
-  return `/${env}/${repo}/${name}/${key}`
-}
-
 export const CHAIN_ROLES = ['github', 'github-diff', 'github-teardown', 'cdk-deploy', 'cfn-exec', 'file-publish', 'boundary'] as const
 export type ChainRole = (typeof CHAIN_ROLES)[number]
 

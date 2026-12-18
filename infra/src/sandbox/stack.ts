@@ -3,13 +3,12 @@ import { AccountPrincipal, ManagedPolicy, PolicyDocument, Role, ServicePrincipal
 import type { Bucket } from 'aws-cdk-lib/aws-s3'
 import type { Construct } from 'constructs'
 import { addRepoPrefixPolicies, createAssetBucket } from '../asset-bucket.ts'
-import { sandboxStackId } from '../cd/chain.ts'
 import type { Catalog, PolicyStatementJson } from '../preview/catalog/index.ts'
 import { boundaryStatements, execRoleStatements } from '../preview/chain.ts'
 import { filePublishStatements } from '../preview/chain-statements.ts'
-import { tierAssetBucketName } from '../tier-naming.ts'
+import { tierAssetBucketName, type ChainRole } from '../tier-naming.ts'
 import { tierProfile } from '../tier-profile.ts'
-import { sandboxDeployStatements, sandboxRoleName, sandboxTrustConditions } from './chain.ts'
+import { sandboxDeployStatements, sandboxRoleName, sandboxStackId, sandboxTrustConditions } from './chain.ts'
 import type { SandboxConfig } from './config.ts'
 
 export { sandboxStackId }
@@ -29,7 +28,7 @@ export class SandboxStack extends Stack {
     super(scope, id, { ...props, env: { account, region } })
 
     this.assetBucket = createAssetBucket(this, 'AssetBucket', tierAssetBucketName(env, 'sandbox', account, region), Duration.days(30))
-    const roleArn = (repo: string, role: Parameters<typeof sandboxRoleName>[1]) =>
+    const roleArn = (repo: string, role: ChainRole) =>
       Fn.sub(`arn:\${AWS::Partition}:iam::${account}:role/${sandboxRoleName(repo, role)}`)
     const policyDoc = (statements: PolicyStatementJson[]) => PolicyDocument.fromJson({ Version: '2012-10-17', Statement: statements })
     addRepoPrefixPolicies(this.assetBucket, repos.map(({ repo }) => repo), roleArn)
