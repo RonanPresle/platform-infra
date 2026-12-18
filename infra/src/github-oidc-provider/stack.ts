@@ -4,6 +4,8 @@ import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
 import type { GithubOidcProviderConfig } from './config.ts'
 
+export const githubOidcProviderStackId = (env: Environment): string => `${env}-platform-infra-github-oidc-provider`
+
 export interface GithubOidcProviderStackProps extends StackProps {
   readonly config: GithubOidcProviderConfig & { env: Environment }
 }

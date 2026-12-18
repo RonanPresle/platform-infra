@@ -6,7 +6,7 @@ Infrastructure shared by several projects, deployed with AWS CDK.
 
 | Stack | Content |
 |---|---|
-| `<env>-shared-github-oidc-provider` | GitHub OIDC provider (`https://token.actions.githubusercontent.com`, client id `sts.amazonaws.com`). Retained on stack deletion. Unique per account. |
+| `<env>-platform-infra-github-oidc-provider` | Admin-only stack (`infra/bin/admin.ts`, never deployed by CD) with the GitHub OIDC provider (`https://token.actions.githubusercontent.com`, client id `sts.amazonaws.com`). Retained on stack deletion. Unique per account. The deployed `<env>-shared-github-oidc-provider` is replaced by it, see [First deploy](#first-deploy-manual-sso-admin). |
 | `<env>-shared-github-deploy-roles` | One IAM role per configured entry, assumable by GitHub Actions through OIDC, only from the `rpsi-common` workflows (see [Trust model](#trust-model)). Standard `deploy` roles can only assume the 4 CDK bootstrap roles of the configured region (`cdk-hnb659fds-deploy-role-<account-id>-<region>`, `cdk-hnb659fds-file-publishing-role-<account-id>-<region>`, `cdk-hnb659fds-image-publishing-role-<account-id>-<region>`, and `cdk-hnb659fds-lookup-role-<account-id>-<region>`); deploying in another region requires bootstrapping that region and updating the config. `diff` roles can only assume the CDK lookup role (`cdk-hnb659fds-lookup-role-<account-id>-<region>`), enough for `cdk diff` but not `cdk deploy`. Dev includes `dev-platform-infra-github-diff`, `dev-hikers-github-diff`, and `dev-platform-infra-github-deploy`, which is scoped to the CDK file-publishing and lookup roles plus `dev-platform-infra-cdk-deploy` (passing `dev-platform-infra-cfn-exec` to CloudFormation). `dev-platform-infra-cdk-deploy` lists its CloudFormation stacks by exact name (`<env>-shared-{github-oidc-provider,github-deploy-roles,auth}` and `<env>-platform-infra-preview-auth`); the admin-only `<env>-platform-infra-preview` is never listed. `dev-platform-infra-cfn-exec` can write SSM parameters under `/<env>/shared/auth/*` and `/<env>/platform-infra/preview-auth/*`. If CD can't update its own deploy role (for example after this list changes), the admin redeploys `<env>-shared-github-deploy-roles` with `-c bootstrap=true`. |
 | `<env>-shared-auth` | Invite-only Amazon Cognito User Pool (email sign-in, 12+ character strong password policy, MFA off for now as a non-production exception, retained on stack deletion) with a Managed Login v2 prefix domain, config-driven per-app groups (`hikers-viewer`, `hikers-editor` in `dev`), and SSM Parameter Store exports (`/<env>/shared/auth/user-pool-id`, `/<env>/shared/auth/domain`). The `dev` pool is shared by `dev` and sandboxes for now. |
 | `<env>-platform-infra-preview-auth` | Dedicated Cognito User Pool for preview environments, a second instance of the auth stack (same settings and groups as `<env>-shared-auth`, no custom attributes, own domain prefix, config in `infra/config/preview-auth/`). Publishes `/<env>/platform-infra/preview-auth/{user-pool-id,domain}`. Deployed by CD once the CD roles change is deployed. See the [preview README](infra/src/preview/README.md). |
@@ -31,8 +31,9 @@ Each stack has its own config folder in `infra/config/<stack>/`:
 
 ## First deploy (manual, SSO admin)
 
-Deploy the provider first; the roles stack imports it by ARN. Pass
-`-c bootstrap=true` so CDK uses the default bootstrap roles before the scoped
+The roles stack imports the provider by ARN, so the provider must exist first.
+It belongs to the admin app (`infra/bin/admin.ts`, standard bootstrap roles).
+Pass `-c bootstrap=true` so CDK uses the default bootstrap roles before the scoped
 `dev-platform-infra-cdk-deploy` and `dev-platform-infra-cfn-exec` roles exist
 (any later manual change to `cfn-exec` or `cdk-deploy` also requires
 `-c bootstrap=true`).
@@ -41,11 +42,29 @@ Deploy the provider first; the roles stack imports it by ARN. Pass
 pnpm install
 pnpm test && pnpm lint && pnpm typecheck
 cd infra
-pnpm exec cdk diff -c env=dev -c bootstrap=true dev-shared-github-oidc-provider
-pnpm exec cdk deploy -c env=dev -c bootstrap=true dev-shared-github-oidc-provider
+# Fresh account: create the provider with the admin app.
+pnpm exec cdk deploy -a "node bin/admin.ts" -c env=dev dev-platform-infra-github-oidc-provider
 pnpm exec cdk diff -c env=dev -c bootstrap=true dev-shared-github-deploy-roles
 pnpm exec cdk deploy -c env=dev -c bootstrap=true dev-shared-github-deploy-roles
 ```
+
+### Import the existing OIDC provider (migration)
+
+The provider already exists in the account, created by the old
+`dev-shared-github-oidc-provider` stack. Keep it (same URL and client id) and
+move it to the admin stack:
+
+1. Delete the old stack. The provider has `RETAIN`, so it survives:
+   `aws cloudformation delete-stack --stack-name dev-shared-github-oidc-provider`.
+   Wait until the deletion completes and check that the provider still exists.
+2. Import it into the admin stack, giving its ARN when asked for the
+   resource's identifier (`cdk import` has no deploy step, run it before any
+   `cdk deploy` of this stack):
+
+   ```sh
+   cd infra
+   pnpm exec cdk import -a "node bin/admin.ts" -c env=dev dev-platform-infra-github-oidc-provider
+   ```
 
 The role ARNs are printed as stack outputs. Use them as `role-to-assume` in
 the project's GitHub workflow.
