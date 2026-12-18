@@ -66,6 +66,24 @@ The role ARNs are printed as stack outputs. Use them as `role-to-assume` in
 the project's GitHub workflow.
 
 
+## Cutover script
+
+`scripts/cutover.sh` runs the privilege tiers cutover ([#118](https://github.com/RonanPresle/platform-infra/issues/118)) under the admin SSO session. It covers phases 1 to 3; phases 4 to 7 are added later.
+
+```sh
+export AWS_PROFILE=<admin-profile>
+aws sso login
+scripts/cutover.sh --common-pr <n> --platform-pr <n> --hikers-pr <n>
+```
+
+- It refuses to run unless the session is an admin SSO session of account `288497659558`. The PR numbers are required inputs: the phase 3 PRs of `rpsi-common`, `platform-infra` and `hikers`.
+- Phase 1 deletes `dev-shared-github-oidc-provider` (the provider is retained) and runs `cdk import` into `dev-platform-infra-github-oidc-provider`; give the provider ARN it prints when `cdk import` asks.
+- Phase 2 is empty (`-sandbox` moved to phase 4); it keeps the numbering of the plan in #111.
+- Phase 3 (quiet window) removes the four reused roles from `dev-shared-github-deploy-roles` (`dev-platform-infra-cdk-deploy`, `-cfn-exec`, `dev-hikers-github-diff`, `dev-platform-infra-github-diff`), deploys `dev-platform-infra-cd`, then merges the three PRs in that order and waits for each CD run. Approve the `dev` environment by hand in GitHub when the script says so.
+- Each phase prints its plan and waits for confirmation (answer `n` to stop).
+- To resume, rerun the same command. Each phase detects its result in the live account (stack states, merged PRs, green CD runs) and skips itself. `--phase 1|2|3` runs one phase only, `--dry-run` prints the mutating commands without running them.
+- Tests: `scripts/cutover.test.sh` runs the script against stubbed `aws`, `gh` and `pnpm` (no live calls). Lint: `shellcheck scripts/*.sh`.
+
 ## Invite a user
 
 User accounts are invite-only and shared across apps in `<env>`. With an SSO
