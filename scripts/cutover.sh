@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# Privilege tiers cutover (spec #118), phases 1 to 3. Run under the admin SSO session.
+# Privilege tiers cutover (spec #118), phases 1 to 7. Run under the admin SSO session.
 #
 # Every phase prints its plan, waits for confirmation and is idempotent: it
 # detects its own result in the live account and skips itself when done, so the
 # script can stop and resume. See README.md, "Cutover script".
 #
-#   scripts/cutover.sh [--dry-run] [--phase 1|2|3] \
-#     --common-pr <n> --platform-pr <n> --hikers-pr <n>
+#   scripts/cutover.sh [--dry-run] [--phase 1|2|3|4|5|6|7] \
+#     --common-pr <n> --platform-pr <n> --hikers-pr <n> \
+#     --pools-pr <n> --hikers-pools-pr <n>
 #
 # Environment overrides: CUTOVER_ENV (dev), CUTOVER_ACCOUNT (288497659558),
 # CUTOVER_REGION (ca-central-1), CUTOVER_OWNER (RonanPresle), CUTOVER_YES=1
-# (skip confirmations, for tests only), CUTOVER_POLL_SECONDS (15).
+# (skip confirmations, for tests only), CUTOVER_POLL_SECONDS (15),
+# CUTOVER_HIKERS_DIR (../hikers), CUTOVER_OWNER_EMAIL (asked if unset),
+# CUTOVER_OWNER_GROUPS (fallback when the old pool is gone),
+# CUTOVER_SEED_CMD (pnpm seed; the table name is appended).
 set -euo pipefail
 
 ENV_NAME="${CUTOVER_ENV:-dev}"
@@ -25,6 +29,13 @@ OLD_OIDC_STACK="${ENV_NAME}-shared-github-oidc-provider"
 NEW_OIDC_STACK="${ENV_NAME}-platform-infra-github-oidc-provider"
 OLD_ROLES_STACK="${ENV_NAME}-shared-github-deploy-roles"
 CD_STACK="${ENV_NAME}-platform-infra-cd"
+SANDBOX_STACK="${ENV_NAME}-platform-infra-sandbox"
+OLD_AUTH_STACK="${ENV_NAME}-shared-auth"
+OLD_DOMAIN="rpsi-${ENV_NAME}-auth"
+HIKERS_DIR="${CUTOVER_HIKERS_DIR:-$ROOT/../hikers}"
+SEED_CMD="${CUTOVER_SEED_CMD:-pnpm seed}"
+OLD_SANDBOX_STACK="rpesandbox-hikers"
+NEW_SANDBOX_ENV="sb-rpe"
 OIDC_HOST="token.actions.githubusercontent.com"
 # Role names the CD stack reuses: they must leave the old roles stack first.
 REUSED_ROLES=(
@@ -39,12 +50,14 @@ ONLY_PHASE=""
 COMMON_PR=""
 PLATFORM_PR=""
 HIKERS_PR=""
+POOLS_PR=""
+HIKERS_POOLS_PR=""
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 say() { printf '%s\n' "$*"; }
 
 usage() {
-  sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 # Run a mutating command, or only print it in dry-run mode.
@@ -85,12 +98,14 @@ parse_args() {
       --common-pr) COMMON_PR="${2:?--common-pr needs a value}"; shift ;;
       --platform-pr) PLATFORM_PR="${2:?--platform-pr needs a value}"; shift ;;
       --hikers-pr) HIKERS_PR="${2:?--hikers-pr needs a value}"; shift ;;
+      --pools-pr) POOLS_PR="${2:?--pools-pr needs a value}"; shift ;;
+      --hikers-pools-pr) HIKERS_POOLS_PR="${2:?--hikers-pools-pr needs a value}"; shift ;;
       -h | --help) usage; exit 0 ;;
       *) usage >&2; die "unknown argument: $1" ;;
     esac
     shift
   done
-  case "$ONLY_PHASE" in "" | 1 | 2 | 3) ;; *) die "--phase must be 1, 2 or 3" ;; esac
+  case "$ONLY_PHASE" in "" | 1 | 2 | 3 | 4 | 5 | 6 | 7) ;; *) die "--phase must be between 1 and 7" ;; esac
 }
 
 # --- Guards -----------------------------------------------------------------
@@ -116,9 +131,10 @@ require_admin_sso() {
   say "Session: $arn"
 }
 
+# Checks the PR numbers named in the arguments (variable names, e.g. COMMON_PR).
 require_pr_inputs() {
   local name value
-  for name in COMMON_PR PLATFORM_PR HIKERS_PR; do
+  for name in "$@"; do
     value="${!name}"
     [[ "$value" =~ ^[0-9]+$ ]] || die "missing or invalid PR number: --$(tr 'A-Z_' 'a-z-' <<<"$name")"
   done
@@ -305,7 +321,7 @@ merge_pr() {
 }
 
 phase3() {
-  require_pr_inputs
+  require_pr_inputs COMMON_PR PLATFORM_PR HIKERS_PR
   plan "Phase 3: quiet window (CD and diff are down for minutes)" \
     "Shrink $OLD_ROLES_STACK by: ${REUSED_ROLES[*]}." \
     "Deploy $CD_STACK with the admin app." \
@@ -317,18 +333,258 @@ phase3() {
   merge_pr "$OWNER/hikers" "$HIKERS_PR"
 }
 
+# --- Cognito and GitHub helpers (phase 4) ---------------------------------------
+
+POOLS=(auth sandbox-auth preview-auth)
+# Pool -> Hikers GitHub Environment holding its e2e credentials; the sandbox pool uses e2e/.env.local.
+declare -A E2E_TARGET=([auth]=dev [sandbox-auth]=file [preview-auth]=preview)
+declare -A E2E_SUFFIX=([auth]=e2e-dev [sandbox-auth]=e2e-sandbox [preview-auth]=e2e-preview)
+ENV_FILE_REL="e2e/.env.local"
+
+# Prints the user pool id published by a new pool, or nothing.
+pool_id() {
+  local out
+  if out="$(aws ssm get-parameter --name "/${ENV_NAME}/platform-infra/$1/user-pool-id" \
+    --query Parameter.Value --output text 2>&1)"; then
+    printf '%s\n' "$out"
+  elif [[ "$out" == *ParameterNotFound* ]]; then
+    return 0
+  else
+    die "cannot read the pool id of $1: $out"
+  fi
+}
+
+# Prints the id of the legacy pool (found by name), or nothing.
+old_pool_id() {
+  aws cognito-idp list-user-pools --max-results 60 \
+    --query "UserPools[?Name=='${OLD_AUTH_STACK}'].Id | [0]" --output text | sed 's/^None$//'
+}
+
+# Returns 0 when the user exists in the pool.
+user_exists() {
+  local out
+  if out="$(aws cognito-idp admin-get-user --user-pool-id "$1" --username "$2" 2>&1)"; then
+    return 0
+  elif [[ "$out" == *UserNotFoundException* ]]; then
+    return 1
+  fi
+  die "cannot read user $2 in $1: $out"
+}
+
+# Sets a permanent password. The value goes through a file descriptor and the
+# environment of jq only, never through an argument list.
+cognito_set_password() {
+  local pool="$1" user="$2" password="$3" fd
+  exec {fd}< <(PW="$password" jq -n --arg p "$pool" --arg u "$user" \
+    '{UserPoolId: $p, Username: $u, Password: env.PW, Permanent: true}')
+  aws cognito-idp admin-set-user-password --cli-input-json "file:///dev/fd/$fd" >/dev/null
+  exec {fd}<&-
+}
+
+# 24 random characters plus one of each class the pool policy asks for.
+generate_password() {
+  local raw
+  raw="$(openssl rand -base64 64 | tr -dc 'A-Za-z0-9' | cut -c1-24)"
+  [[ ${#raw} -eq 24 ]] || die "could not generate a password"
+  printf '%sAa1!\n' "$raw"
+}
+
+gh_env_exists() {
+  local out
+  if out="$(gh api "repos/$1/environments/$2" --silent 2>&1)"; then
+    return 0
+  elif [[ "$out" == *"Not Found"* || "$out" == *404* ]]; then
+    return 1
+  fi
+  die "cannot read environment $2 of $1: $out"
+}
+
+# Returns 0 when both e2e secrets exist in the environment.
+gh_has_e2e_secrets() {
+  local names
+  names="$(gh secret list --repo "$1" --env "$2" --json name --jq '.[].name')"
+  grep -qx E2E_USER_EMAIL <<<"$names" && grep -qx E2E_USER_PASSWORD <<<"$names"
+}
+
+env_file() { printf '%s/%s\n' "$HIKERS_DIR" "$ENV_FILE_REL"; }
+
+env_file_has_e2e() {
+  local f
+  f="$(env_file)"
+  [[ -f "$f" ]] && grep -q '^E2E_USER_EMAIL=' "$f" && grep -q '^E2E_USER_PASSWORD=' "$f"
+}
+
+require_hikers_dir() {
+  [[ -d "$HIKERS_DIR/.git" || -f "$HIKERS_DIR/.git" ]] ||
+    die "Hikers clone not found at $HIKERS_DIR (set CUTOVER_HIKERS_DIR)"
+}
+
+# The sandbox credentials file must be git-ignored before a password goes in it.
+require_env_file_ignored() {
+  git -C "$HIKERS_DIR" check-ignore -q "$ENV_FILE_REL" ||
+    die "$ENV_FILE_REL is not git-ignored in $HIKERS_DIR; refusing to write a password there"
+}
+
+write_env_file() {
+  local email="$1" password="$2" f tmp
+  f="$(env_file)"
+  tmp="$(umask 077 && mktemp "$f.XXXXXX")"
+  { [[ -f "$f" ]] && grep -v -e '^E2E_USER_EMAIL=' -e '^E2E_USER_PASSWORD=' "$f" || true; } >"$tmp"
+  printf 'E2E_USER_EMAIL=%s\nE2E_USER_PASSWORD=%s\n' "$email" "$password" >>"$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" "$f"
+}
+
+# --- Phase 4: pools -----------------------------------------------------------
+
+owner_email() {
+  if [[ -z "${OWNER_EMAIL:-}" ]]; then
+    OWNER_EMAIL="${CUTOVER_OWNER_EMAIL:-}"
+  fi
+  if [[ -z "$OWNER_EMAIL" ]]; then
+    [[ -t 0 ]] || die "set CUTOVER_OWNER_EMAIL (the owner's address)"
+    read -r -p "Owner e-mail address (the Cognito user to recreate): " OWNER_EMAIL
+  fi
+  [[ "$OWNER_EMAIL" =~ ^[^@+[:space:]]+@[^@[:space:]]+$ ]] || die "invalid owner address (plus addresses are not accepted): $OWNER_EMAIL"
+}
+
+# Groups the owner has in the legacy pool (space separated), or the override.
+owner_groups() {
+  local old groups=""
+  old="$(old_pool_id)"
+  if [[ -n "$old" ]] && user_exists "$old" "$OWNER_EMAIL"; then
+    groups="$(aws cognito-idp admin-list-groups-for-user --user-pool-id "$old" \
+      --username "$OWNER_EMAIL" --query 'Groups[].GroupName' --output text)"
+  fi
+  printf '%s\n' "${groups:-${CUTOVER_OWNER_GROUPS:-}}"
+}
+
+phase4_domain() {
+  local old holder
+  old="$(old_pool_id)"
+  if [[ -z "$old" ]]; then
+    say "Legacy pool ${OLD_AUTH_STACK} is gone; no domain to delete."
+    return 0
+  fi
+  holder="$(aws cognito-idp describe-user-pool-domain --domain "$OLD_DOMAIN" \
+    --query DomainDescription.UserPoolId --output text | sed 's/^None$//')"
+  if [[ "$holder" != "$old" ]]; then
+    say "Domain $OLD_DOMAIN is not on the legacy pool (holder: ${holder:-none}). Skipping."
+    return 0
+  fi
+  run aws cognito-idp delete-user-pool-domain --domain "$OLD_DOMAIN" --user-pool-id "$old"
+}
+
+phase4_owner() {
+  local pool id groups group
+  groups="$(owner_groups)"
+  [[ -n "$groups" ]] || say "warning: no groups found for the owner; none will be assigned."
+  for pool in "${POOLS[@]}"; do
+    id="$(pool_id "$pool")"
+    if [[ -z "$id" ]]; then
+      ((DRY_RUN)) && { say "[dry-run] pool $pool is not deployed yet; owner user skipped."; continue; }
+      die "pool $pool has no published id; did the pools PR deploy?"
+    fi
+    if user_exists "$id" "$OWNER_EMAIL"; then
+      say "Owner already exists in $pool. Skipping creation."
+    else
+      # No password argument: Cognito generates a temporary one and e-mails it.
+      run aws cognito-idp admin-create-user --user-pool-id "$id" --username "$OWNER_EMAIL" \
+        --user-attributes "Name=email,Value=$OWNER_EMAIL" Name=email_verified,Value=true \
+        --desired-delivery-mediums EMAIL >/dev/null
+    fi
+    for group in $groups; do
+      run aws cognito-idp admin-add-user-to-group --user-pool-id "$id" \
+        --username "$OWNER_EMAIL" --group-name "$group"
+    done
+  done
+}
+
+# Creates (or resets) the e2e user of a pool and stores its credentials.
+phase4_e2e_user() {
+  local pool="$1" id target email password hikers_repo="$OWNER/hikers"
+  id="$(pool_id "$pool")"
+  target="${E2E_TARGET[$pool]}"
+  email="${OWNER_EMAIL%@*}+${E2E_SUFFIX[$pool]}@${OWNER_EMAIL#*@}"
+  if [[ -z "$id" ]]; then
+    ((DRY_RUN)) && { say "[dry-run] pool $pool is not deployed yet; e2e user $email skipped."; return 0; }
+    die "pool $pool has no published id"
+  fi
+
+  local stored=0 exists=0
+  user_exists "$id" "$email" && exists=1
+  if [[ "$target" == file ]]; then
+    env_file_has_e2e && stored=1
+  else
+    gh_env_exists "$hikers_repo" "$target" && gh_has_e2e_secrets "$hikers_repo" "$target" && stored=1
+  fi
+  if ((exists && stored)); then
+    say "e2e user $email exists and its credentials are stored ($target). Skipping."
+    return 0
+  fi
+
+  if ((DRY_RUN)); then
+    say "[dry-run] would create or reset e2e user $email in $pool and store its credentials in $target"
+    return 0
+  fi
+  password="$(generate_password)"
+  if ((!exists)); then
+    run aws cognito-idp admin-create-user --user-pool-id "$id" --username "$email" \
+      --user-attributes "Name=email,Value=$email" Name=email_verified,Value=true \
+      --message-action SUPPRESS >/dev/null
+  fi
+  cognito_set_password "$id" "$email" "$password"
+  if [[ "$target" == file ]]; then
+    write_env_file "$email" "$password"
+  else
+    gh_env_exists "$hikers_repo" "$target" || run gh api -X PUT "repos/$hikers_repo/environments/$target" --silent
+    printf '%s' "$email" | run gh secret set E2E_USER_EMAIL --repo "$hikers_repo" --env "$target"
+    printf '%s' "$password" | run gh secret set E2E_USER_PASSWORD --repo "$hikers_repo" --env "$target"
+  fi
+  say "e2e user $email ($pool) password, shown once: $password"
+}
+
+phase4() {
+  require_pr_inputs POOLS_PR HIKERS_POOLS_PR
+  require_hikers_dir
+  require_env_file_ignored
+  owner_email
+  plan "Phase 4: pools" \
+    "Delete the $OLD_DOMAIN domain from the legacy pool ${OLD_AUTH_STACK} (if it is still there)." \
+    "Merge $OWNER/platform-infra#$POOLS_PR and wait for its CD." \
+    "Redeploy $CD_STACK and deploy $SANDBOX_STACK with the admin app." \
+    "Create $OWNER_EMAIL in the pools ${POOLS[*]} with a Cognito-emailed temporary password, in its legacy groups." \
+    "Create one e2e user per pool (plus addresses on the owner's address); the password is printed once." \
+    "Store them in the $OWNER/hikers Environments dev and preview (created if missing) and in $ENV_FILE_REL." \
+    "Merge $OWNER/hikers#$HIKERS_POOLS_PR."
+  phase4_domain
+  merge_pr "$OWNER/platform-infra" "$POOLS_PR"
+  run cdk_admin deploy "$CD_STACK"
+  if stack_is_healthy "$(stack_status "$SANDBOX_STACK")"; then
+    say "$SANDBOX_STACK is already deployed. Skipping."
+  else
+    run cdk_admin deploy "$SANDBOX_STACK"
+  fi
+  phase4_owner
+  local pool
+  for pool in "${POOLS[@]}"; do phase4_e2e_user "$pool"; done
+  merge_pr "$OWNER/hikers" "$HIKERS_POOLS_PR"
+}
+
 main() {
   parse_args "$@"
   require_tools
   require_admin_sso
   # Fail before phase 1 changes anything if phase 3 would lack its inputs.
-  if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 3 ]]; then require_pr_inputs; fi
+  if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 3 ]]; then require_pr_inputs COMMON_PR PLATFORM_PR HIKERS_PR; fi
+  if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 4 ]]; then require_pr_inputs POOLS_PR HIKERS_POOLS_PR; fi
   if ((DRY_RUN)); then say "Dry run: mutating commands are printed, not run."; fi
   if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 1 ]]; then phase1; fi
   if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 2 ]]; then phase2; fi
   if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 3 ]]; then phase3; fi
+  if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 4 ]]; then phase4; fi
   say
-  say "Phases done. Phases 4 to 7 are not in this script yet."
+  say "Phases done."
 }
 
 # Do not run main when sourced (tests).
