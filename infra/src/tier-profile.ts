@@ -1,7 +1,7 @@
 // One profile per privilege tier: what the catalog, exec role and boundary builders scope their statements by.
 import { userPoolIdReferenceForTier } from './auth/pools.ts'
 import { previewResourcePattern, previewRoleResourcePattern, previewStackPattern } from './preview/naming.ts'
-import { chainName, chainRoleName, stackRolePath, stackRoleResourcePattern } from './tier-naming.ts'
+import { chainName, chainRoleName, stackRolePath } from './tier-naming.ts'
 import type { EnvTier } from './tiers.ts'
 
 export interface TierProfile {
@@ -27,8 +27,12 @@ export interface TierProfile {
   readonly guardHook: boolean
 }
 
-/** Profile of `tier` for a repo; `env` is the platform environment (the CD environment for `cd`). */
-export function tierProfile(tier: EnvTier, repo: string, env: string): TierProfile {
+/**
+ * Profile of `tier` for a repo; `env` is the platform environment (the CD environment for `cd`).
+ * The sandbox tier scopes by user (`sb-<user>`, one profile per listed user); without `user` its profile only names the chain
+ * and the boundary, and its stack, resource, role and parameter patterns stay at the repo level, never to scope a statement by.
+ */
+export function tierProfile(tier: EnvTier, repo: string, env: string, user?: string): TierProfile {
   const chain = chainName(tier, repo, env)
   const base = { tier, repo, chain, boundaryName: chainRoleName(chain, 'boundary') }
   switch (tier) {
@@ -54,16 +58,19 @@ export function tierProfile(tier: EnvTier, repo: string, env: string): TierProfi
         userPoolId: userPoolIdReferenceForTier(env, tier),
         guardHook: false,
       }
-    case 'sandbox':
+    case 'sandbox': {
+      const sb = user === undefined ? undefined : `sb-${user}`
+      const rolePathPrefix = `/sandbox/${repo}/${sb ? `${sb}/` : ''}`
       return {
         ...base,
-        stack: `sb-*-${repo}`,
-        resource: `sb-*-${repo}-*`,
-        rolePath: stackRoleResourcePattern('sandbox', repo),
-        rolePathPrefix: `/sandbox/${repo}/`,
-        parameter: `/sandbox/${repo}/*`,
+        stack: sb ? `${sb}-${repo}` : `sb-*-${repo}`,
+        resource: sb ? `${sb}-${repo}-*` : `sb-*-${repo}-*`,
+        rolePath: `role${rolePathPrefix}*`,
+        rolePathPrefix,
+        parameter: `${rolePathPrefix}*`,
         userPoolId: userPoolIdReferenceForTier(env, tier),
         guardHook: false,
       }
+    }
   }
 }

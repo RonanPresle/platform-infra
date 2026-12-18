@@ -46,6 +46,8 @@ function hookDenyStatements(partition: string): PolicyStatementJson[] {
 export interface ExecPolicyInput {
   /** Tier profile the statements are scoped by. */
   profile: TierProfile
+  /** Profiles to scope the catalog statements by instead of `profile`, e.g. one per sandbox user. May be empty. */
+  scopes?: readonly TierProfile[]
   env: string
   partition: string
   region: string
@@ -57,22 +59,24 @@ export interface ExecPolicyInput {
 
 /** Exec-role statements: catalog statements, unscoped reads, asset read and deploy-time SSM read. No Hook or Type actions. */
 export function execRoleStatements(input: ExecPolicyInput): PolicyStatementJson[] {
-  const { profile, env, partition, region, account, bucketArn, resourceTypes, catalog = PREVIEW_CATALOG } = input
+  const { profile, scopes = [profile], env, partition, region, account, bucketArn, resourceTypes, catalog = PREVIEW_CATALOG } = input
   const selected = entries(catalog, resourceTypes)
   const reads = [...new Set(selected.flatMap((e) => e.readOnlyActions))]
   const ssm = (path: string) => `arn:${partition}:ssm:${region}:${account}:parameter/${env}/${path}/*`
   return [
-    ...selected.flatMap((e) => e.execRoleStatements(profile)),
+    ...scopes.flatMap((scope) => selected.flatMap((e) => e.execRoleStatements(scope))),
     ...(reads.length > 0 ? [{ Effect: 'Allow' as const, Action: reads, Resource: ['*'] }] : []),
     { Effect: 'Allow', Action: ['s3:GetObject'], Resource: [`${bucketArn}/${profile.repo}/*`] },
-    // Deploy-time SSM resolution; the dual read stays until #73 renames.
-    { Effect: 'Allow', Action: ['ssm:GetParameters'], Resource: [ssm('platform-infra'), ssm('shared')] },
+    // Deploy-time SSM resolution. The transitional `/shared/` read stays until #73 renames, for cd and preview only.
+    { Effect: 'Allow', Action: ['ssm:GetParameters'], Resource: profile.tier === 'sandbox' ? [ssm('platform-infra')] : [ssm('platform-infra'), ssm('shared')] },
     ...hookDenyStatements(partition),
   ]
 }
 
 export interface BoundaryInput {
   profile: TierProfile
+  /** Profiles to scope the runtime statements and role Denies by instead of `profile`, e.g. one per sandbox user. May be empty. */
+  scopes?: readonly TierProfile[]
   env: string
   partition: string
   account: string
@@ -82,10 +86,10 @@ export interface BoundaryInput {
 
 /** Boundary statements: union of runtime statements, then fixed Denies. */
 export function boundaryStatements(input: BoundaryInput): PolicyStatementJson[] {
-  const { profile, partition, account, resourceTypes, catalog = PREVIEW_CATALOG } = input
+  const { profile, scopes = [profile], partition, account, resourceTypes, catalog = PREVIEW_CATALOG } = input
   const boundaryArn = `arn:${partition}:iam::${account}:policy/${profile.boundaryName}`
   return [
-    ...entries(catalog, resourceTypes).flatMap((e) => e.runtimeStatements(profile)),
+    ...scopes.flatMap((scope) => entries(catalog, resourceTypes).flatMap((e) => e.runtimeStatements(scope))),
     { Effect: 'Deny', Action: ['iam:*', 'sts:AssumeRole', 'organizations:*', 'cloudformation:*'], Resource: ['*'] },
     {
       Effect: 'Deny',
@@ -103,7 +107,7 @@ export function boundaryStatements(input: BoundaryInput): PolicyStatementJson[] 
     {
       Effect: 'Deny',
       Action: ['iam:DeleteRolePermissionsBoundary', 'iam:PutRolePermissionsBoundary'],
-      Resource: [`arn:${partition}:iam::${account}:role${profile.rolePathPrefix}*`, `arn:${partition}:iam::${account}:role/${profile.chain}-*`],
+      Resource: [...scopes.map((scope) => `arn:${partition}:iam::${account}:role${scope.rolePathPrefix}*`), `arn:${partition}:iam::${account}:role/${profile.chain}-*`],
     },
     ...hookDenyStatements(partition),
   ]

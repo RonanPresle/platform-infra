@@ -24,6 +24,8 @@
       ],
       cd: [{ environment: 'dev' }],
       diff: [{ environment: 'dev' }],
+      // Sandbox chain for every user of sandboxUsers (config/platform).
+      sandbox: {},
       preview: {},
     },
     {

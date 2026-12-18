@@ -30,11 +30,13 @@ describe('tier profiles', () => {
       rolePathPrefix: '/cd/hikers/dev/',
       boundaryName: 'dev-hikers-boundary',
     })
-    expect(tierProfile('sandbox', 'hikers', 'dev')).toMatchObject({
-      stack: 'sb-*-hikers',
-      resource: 'sb-*-hikers-*',
-      rolePath: 'role/sandbox/hikers/*',
-      rolePathPrefix: '/sandbox/hikers/',
+    expect(tierProfile('sandbox', 'hikers', 'dev')).toMatchObject({ boundaryName: 'sandbox-hikers-boundary', chain: 'sandbox-hikers' })
+    expect(tierProfile('sandbox', 'hikers', 'dev', 'rpe')).toMatchObject({
+      stack: 'sb-rpe-hikers',
+      resource: 'sb-rpe-hikers-*',
+      rolePath: 'role/sandbox/hikers/sb-rpe/*',
+      rolePathPrefix: '/sandbox/hikers/sb-rpe/',
+      parameter: '/sandbox/hikers/sb-rpe/*',
       boundaryName: 'sandbox-hikers-boundary',
     })
   })

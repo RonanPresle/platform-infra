@@ -35,6 +35,8 @@ export class SandboxStack extends Stack {
 
     for (const { repo, resourceTypes } of repos) {
       const profile = tierProfile('sandbox', repo, env)
+      // One scope per listed user: roles under /sandbox/<repo>/sb-<user>/, stacks and resources by exact user name, never sb-*.
+      const scopes = sandboxUsers.map((user) => tierProfile('sandbox', repo, env, user))
       const trust = () => new AccountPrincipal(account).withConditions(sandboxTrustConditions(this.partition, account))
       new Role(this, `${repo}CdkDeployRole`, {
         roleName: sandboxRoleName(repo, 'cdk-deploy'),
@@ -55,13 +57,13 @@ export class SandboxStack extends Stack {
         assumedBy: new ServicePrincipal('cloudformation.amazonaws.com', { conditions: { StringEquals: { 'aws:SourceAccount': account } } }),
         inlinePolicies: {
           Exec: policyDoc(
-            execRoleStatements({ profile, env, partition: this.partition, region, account, resourceTypes, bucketArn: this.assetBucket.bucketArn, catalog: props.catalog }),
+            execRoleStatements({ profile, scopes, env, partition: this.partition, region, account, resourceTypes, bucketArn: this.assetBucket.bucketArn, catalog: props.catalog }),
           ),
         },
       })
       new ManagedPolicy(this, `${repo}Boundary`, {
         managedPolicyName: profile.boundaryName,
-        document: policyDoc(boundaryStatements({ profile, env, partition: this.partition, account, resourceTypes, catalog: props.catalog })),
+        document: policyDoc(boundaryStatements({ profile, scopes, env, partition: this.partition, account, resourceTypes, catalog: props.catalog })),
       })
     }
   }
