@@ -127,7 +127,7 @@ describe('config files', () => {
     const platform = loadConfig('dev', `${root}/platform`, platformConfigSchema)
     expect(platform.sandboxUsers).toEqual(['rpe'])
     const { repos } = loadConfig('dev', `${root}/repos`, createRealReposConfigSchema(platform.env))
-    expect(repos.map((r) => r.repo)).toEqual(['hikers'])
+    expect(repos.map((r) => r.repo)).toEqual(['hikers', 'platform-infra'])
     expect(repos[0]?.resourceTypes).toHaveLength(13)
   })
 

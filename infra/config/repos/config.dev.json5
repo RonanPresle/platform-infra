@@ -26,5 +26,14 @@
       diff: [{ environment: 'dev' }],
       preview: {},
     },
+    {
+      // Platform-infra deploys itself through the same CD chain; its stacks are the auth ones.
+      owner: 'RonanPresle',
+      ownerId: '4003829',
+      repo: 'platform-infra',
+      repoId: '1448450411',
+      resourceTypes: ['AWS::Cognito::UserPool', 'AWS::Cognito::UserPoolDomain', 'AWS::Cognito::UserPoolGroup', 'AWS::SSM::Parameter'],
+      cd: [{ environment: 'dev' }],
+    },
   ],
 }

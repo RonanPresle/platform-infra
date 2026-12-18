@@ -15,3 +15,8 @@ export function platformSynthesizer(env: Environment, bootstrap = false): Defaul
     cloudFormationExecutionRole: `arn:\${AWS::Partition}:iam::\${AWS::AccountId}:role/${platformInfraCfnExecRoleName(env)}`,
   })
 }
+
+/** Synthesizer of the admin (tier 0) app: always the standard bootstrap, and no lookup role for stack operations. */
+export function adminSynthesizer(): DefaultStackSynthesizer {
+  return new DefaultStackSynthesizer({ useLookupRoleForStackOperations: false })
+}
