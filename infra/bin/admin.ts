@@ -5,15 +5,11 @@ import { App, DefaultStackSynthesizer } from 'aws-cdk-lib'
 import { loadConfig } from '../src/config.ts'
 import { githubOidcProviderConfigSchema } from '../src/github-oidc-provider/config.ts'
 import { GithubOidcProviderStack, githubOidcProviderStackId } from '../src/github-oidc-provider/stack.ts'
-import { previewConfigSchema } from '../src/preview/config.ts'
+import { loadPreviewConfig } from '../src/preview/config.ts'
 import { PreviewStack, previewStackId } from '../src/preview/stack.ts'
 
 const app = new App()
-const config = loadConfig(
-  app.node.tryGetContext('env'),
-  fileURLToPath(new URL('../config/preview', import.meta.url)),
-  previewConfigSchema,
-)
+const config = loadPreviewConfig(app.node.tryGetContext('env'))
 new PreviewStack(app, previewStackId(config.env), { config, synthesizer: new DefaultStackSynthesizer() })
 
 const oidcConfig = loadConfig(

@@ -2,5 +2,6 @@
 {
   account: '288497659558',
   region: 'ca-central-1',
-  repos: [],
+  // Developers who may deploy a sandbox (sb-<user>): 1 to 8 lowercase letters or digits.
+  sandboxUsers: [],
 }

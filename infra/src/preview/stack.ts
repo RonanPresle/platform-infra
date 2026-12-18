@@ -3,7 +3,6 @@ import { PolicyStatement, AnyPrincipal, AccountPrincipal, OidcProviderNative, We
 import { BlockPublicAccess, Bucket, BucketEncryption, ObjectOwnership } from 'aws-cdk-lib/aws-s3'
 import { StringParameter } from 'aws-cdk-lib/aws-ssm'
 import type { Construct } from 'constructs'
-import type { Environment } from '../config.ts'
 import type { PreviewConfig } from './config.ts'
 import type { Catalog, PolicyStatementJson } from './catalog/index.ts'
 import { boundaryStatements, execRoleStatements } from './chain.ts'
@@ -24,7 +23,7 @@ const READER_ROLES = ['cdk-deploy', 'cfn-exec', 'file-publish'] as const
 export const previewStackId = (env: string) => `${env}-platform-infra-preview`
 
 export interface PreviewStackProps extends StackProps {
-  readonly config: PreviewConfig & { env: Environment }
+  readonly config: PreviewConfig
   /** Defaults to the real catalog; tests inject a fake one. */
   readonly catalog?: Catalog
 }
@@ -94,8 +93,7 @@ export class PreviewStack extends Stack {
       `arn:${this.partition}:iam::${account}:oidc-provider/${GITHUB_OIDC_HOST}`,
     )
 
-    for (const { repo, preview, owner, ownerId, repoId } of repos) {
-      const { resourceTypes } = preview
+    for (const { repo, resourceTypes, owner, ownerId, repoId } of repos) {
       new Role(this, `${repo}GithubRole`, {
         roleName: previewChainRoleName(repo, 'github'),
         assumedBy: new WebIdentityPrincipal(provider.oidcProviderArn, previewOidcConditions({ owner, ownerId, repo, repoId })),
@@ -152,7 +150,7 @@ export class PreviewStack extends Stack {
 
     new PreviewGuardHook(this, 'GuardHook', {
       env, account, region,
-      rules: generatePreviewRules(repos.map(({ repo, preview }) => ({ repo, resourceTypes: preview.resourceTypes })), props.catalog),
+      rules: generatePreviewRules(repos.map(({ repo, resourceTypes }) => ({ repo, resourceTypes })), props.catalog),
     })
 
     new StringParameter(this, 'BootstrapVersion', {
