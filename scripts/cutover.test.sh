@@ -33,6 +33,8 @@ case "$1 $2" in
   "ssm get-parameter")
     f="$STATE/ssm-$(tr / _ <<<"$4")"
     if [[ -f "$f" ]]; then cat "$f"; else echo "An error occurred (ParameterNotFound)" >&2; exit 254; fi ;;
+  "ssm put-parameter") printf '%s\n' "$8" >"$STATE/ssm-$(tr / _ <<<"$4")" ;;
+  "ssm delete-parameter") rm -f "$STATE/ssm-$(tr / _ <<<"$4")" ;;
   "cognito-idp list-user-pools") [[ -f "$STATE/old-pool" ]] && echo old-pool-id || echo None ;;
   "cognito-idp describe-user-pool-domain") [[ -f "$STATE/old-domain" ]] && echo old-pool-id || echo None ;;
   "cognito-idp delete-user-pool-domain") rm -f "$STATE/old-domain" ;;
@@ -66,9 +68,25 @@ STUB
 cat >"$TMP/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 echo "gh $*" >>"$STATE/calls"
+pools_deployed() { for pool in auth sandbox-auth preview-auth; do echo "pool-$pool" >"$STATE/ssm-_dev_platform-infra_${pool}_user-pool-id"; done; }
+attempt_of_main() { if [[ -f "$STATE/main-attempt" ]]; then cat "$STATE/main-attempt"; else echo 1; fi; }
 case "$1 $2" in
-  "pr view") n="$3"; if [[ -f "$STATE/merged-$n" ]]; then echo '{"state":"MERGED","mergeCommit":{"oid":"sha'"$n"'"}}'; else echo '{"state":"OPEN","mergeCommit":null}'; fi ;;
+  "pr view")
+    n="$3"
+    if [[ "$*" == *baseRefName* ]]; then
+      if [[ -f "$STATE/base-$n" ]]; then cat "$STATE/base-$n"; else echo main; fi
+    elif [[ -f "$STATE/merged-$n" ]]; then echo '{"state":"MERGED","mergeCommit":{"oid":"sha'"$n"'"}}'
+    else echo '{"state":"OPEN","mergeCommit":null}'; fi ;;
   "pr merge") touch "$STATE/merged-$3" ;;
+  "pr edit") echo main >"$STATE/base-$3" ;;
+  "run rerun")
+    echo "$(($(attempt_of_main) + 1))" >"$STATE/main-attempt"
+    echo "${STUB_RERUN_CONCLUSION:-success}" >"$STATE/main-conclusion"
+    # A green platform CD run deploys the three pools.
+    if [[ "${STUB_RERUN_CONCLUSION:-success}" == success ]]; then pools_deployed; fi ;;
+  "run view")
+    if [[ "$*" == *"--jq"* ]]; then attempt_of_main; else
+    printf '{"status":"completed","conclusion":"%s","attempt":%s}\n' "$(cat "$STATE/main-conclusion")" "$(attempt_of_main)"; fi ;;
   "api -X")
     [[ "$3" == PUT ]] && touch "$STATE/ghenv-$(basename "$4")" ;;
   "api repos/"*)
@@ -78,7 +96,9 @@ case "$1 $2" in
     # args: secret set NAME --repo R --env E ; the value comes on stdin
     cat >"$STATE/secretval-$7-$3"
     echo "$3" >>"$STATE/secrets-$7" ;;
-  "run list") echo '[{"databaseId":1,"status":"completed","conclusion":"'"${STUB_CONCLUSION:-success}"'"}]' ;;
+  "run list")
+    if [[ "$*" == *--commit* ]]; then echo '[{"databaseId":1,"status":"completed","conclusion":"'"${STUB_CONCLUSION:-success}"'"}]'
+    else echo '[{"databaseId":77,"status":"completed","conclusion":"'"$(cat "$STATE/main-conclusion")"'"}]'; fi ;;
   *) echo "unexpected gh call: $*" >&2; exit 99 ;;
 esac
 STUB
@@ -94,7 +114,7 @@ reset_state() {
   git -C "$TMP/hikers" add .gitignore
   git -C "$TMP/hikers" -c user.name=t -c user.email=t@t commit -q -m init
   git -C "$TMP/hikers" push -q -u origin main 2>/dev/null
-  for pool in auth sandbox-auth preview-auth; do echo "pool-$pool" >"$STATE/ssm-_dev_platform-infra_${pool}_user-pool-id"; done
+  echo failure >"$STATE/main-conclusion"
   : >"$STATE/old-pool"; : >"$STATE/old-domain"; : >"$STATE/user-old-pool-id-owner@example.com"
   echo UPDATE_COMPLETE >"$STATE/stack-dev-shared-auth"
   echo UPDATE_COMPLETE >"$STATE/stack-dev-platform-infra-auth"
@@ -114,12 +134,14 @@ JSON
   : >"$STATE/calls"
 }
 
+pools_deployed() { for pool in auth sandbox-auth preview-auth; do echo "pool-$pool" >"$STATE/ssm-_dev_platform-infra_${pool}_user-pool-id"; done; }
+
 check() { # name, condition result
   if eval "$2"; then echo "ok   - $1"; else echo "FAIL - $1"; fail=1; fi
 }
 export CUTOVER_HIKERS_DIR="$TMP/hikers" CUTOVER_OWNER_EMAIL=owner@example.com
-ARGS=(--common-pr 1 --platform-pr 2 --hikers-pr 3 --pools-pr 4 --hikers-pools-pr 5)
-MUTATING="delete-stack|update-stack|cdk import|cdk deploy|pr merge|delete-user-pool|admin-create-user|admin-set-user-password|secret set|delete-log-group"
+ARGS=(--common-pr 1 --hikers-pr 3 --hikers-pools-pr 5 --seed-pr 6)
+MUTATING="delete-stack|update-stack|cdk import|cdk deploy|pr merge|delete-user-pool|admin-create-user|admin-set-user-password|secret set|delete-log-group|put-parameter|delete-parameter|run rerun|pr edit"
 
 reset_state
 out="$("$SCRIPT" "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
@@ -127,12 +149,21 @@ check "full run deletes the old OIDC stack" 'grep -q "delete-stack --stack-name 
 check "full run imports the provider" 'grep -q "cdk import" "$STATE/calls"'
 check "roles shrunk to the hikers deploy role" '[[ "$(jq -c "[.Resources|keys[]]" "$STATE/roles-template.json")" == "[\"E\"]" ]]'
 check "dangling outputs removed, kept output stays" '[[ "$(jq -c "[.Outputs|keys[]]" "$STATE/roles-template.json")" == "[\"OE\"]" ]]'
-check "CD stack deployed" 'grep -q "cdk deploy" "$STATE/calls"'
+check "CD stack deployed" 'grep -q "cdk deploy dev-platform-infra-cd" "$STATE/calls"'
 merges="$(grep '^gh pr merge' "$STATE/calls" | awk '{print $4}' | tr '\n' ' ')"
-check "PRs merged in order" '[[ "$merges" == "1 2 3 4 5 " ]]'
+check "PRs merged in order (common, hikers, hikers pools, seed)" '[[ "$merges" == "1 3 5 6 " ]]'
+check "no platform-infra PR is merged" '! grep "^gh pr merge" "$STATE/calls" | grep -q platform-infra'
+# shellcheck disable=SC2329  # called from check() conditions
+order() { grep -n -e "$1" "$STATE/calls" | head -1 | cut -d: -f1; }
+check "placeholder planted, then -cd deployed, then placeholder cleared" '[[ "$(grep -c "put-parameter --name /dev/platform-infra/auth/user-pool-id --type String --value cutover-placeholder" "$STATE/calls")" == 1 ]] && (($(order put-parameter) < $(order "cdk deploy dev-platform-infra-cd") && $(order "cdk deploy dev-platform-infra-cd") < $(order delete-parameter)))'
+check "domain deleted after common merge and before the platform CD rerun" '(($(order "pr merge 1") < $(order delete-user-pool-domain) && $(order delete-user-pool-domain) < $(order "run rerun")))'
+check "platform CD run 77 rerun, not a new merge" 'grep -q "gh run rerun 77 --repo RonanPresle/platform-infra" "$STATE/calls"'
+check "owner users created after the rerun" '(($(order "run rerun") < $(order "admin-create-user")))'
+check "-cd deployed twice (placeholder, then real pool id)" '[[ "$(grep -c "cdk deploy dev-platform-infra-cd" "$STATE/calls")" == 2 ]]'
+check "seed PR merged before the sandbox is destroyed" '(($(order "pr merge 6") < $(order "delete-stack --stack-name rpesandbox-hikers")))'
+check "pools PR already on main is not retargeted" '! grep -q "pr edit" "$STATE/calls"'
 
 # Phases 4 to 7 of the first full run.
-check "legacy domain deleted before the pools PR merges" '[[ "$(grep -n -e delete-user-pool-domain -e "pr merge 4" "$STATE/calls" | sed "s/^[0-9]*:aws.*delete-user-pool-domain.*/domain/;s/^[0-9]*:gh.*/merge/" | head -2 | tr "\n" " ")" == "domain merge " ]]'
 check "sandbox stack deployed" 'grep -q "cdk deploy dev-platform-infra-sandbox" "$STATE/calls"'
 check "owner created in the three pools without a password" '[[ "$(grep -c "admin-create-user.*owner@example.com" "$STATE/calls")" == 3 ]] && ! grep "owner@example.com" "$STATE/calls" | grep -q -i "password"'
 check "owner gets the legacy groups" 'grep -q "admin-add-user-to-group .*--group-name hikers-editor" "$STATE/calls"'
@@ -157,6 +188,7 @@ check "rerun skips phase 1" 'grep -q "Phase 1: already done" <<<"$out"'
 check "rerun skips shrink" 'grep -q "nothing to shrink" <<<"$out"'
 check "rerun skips CD deploy" 'grep -q "already deployed" <<<"$out"'
 check "rerun only redeploys -cd (cdk no-ops when unchanged)" '[[ "$(grep -c "cdk deploy" "$STATE/calls")" == 1 ]] && grep -q "cdk deploy dev-platform-infra-cd" "$STATE/calls"'
+check "rerun skips the green platform CD run" 'grep -q "already succeeded" <<<"$out"'
 check "rerun makes no other mutating call" '! grep -E "$MUTATING" "$STATE/calls" | grep -v "cdk deploy dev-platform-infra-cd" | grep -q .'
 
 reset_state
@@ -167,13 +199,24 @@ check "dry run prints the commands" 'grep -q "\[dry-run\] gh pr merge 1" <<<"$ou
 reset_state
 check "refuses a wrong account" '! STUB_ACCOUNT=111111111111 "$SCRIPT" "${ARGS[@]}" >/dev/null 2>&1'
 check "refuses a non-SSO session" '! STUB_ARN=arn:aws:iam::288497659558:user/me "$SCRIPT" "${ARGS[@]}" >/dev/null 2>&1'
-check "refuses missing pool PR numbers" '! "$SCRIPT" --phase 4 --pools-pr 4 >/dev/null 2>&1'
+check "refuses missing phase 4 PR numbers" '! "$SCRIPT" --phase 4 --hikers-pr 3 >/dev/null 2>&1'
+check "refuses the removed platform flags" '! "$SCRIPT" "${ARGS[@]}" --platform-pr 2 >/dev/null 2>&1 && ! "$SCRIPT" "${ARGS[@]}" --pools-pr 4 >/dev/null 2>&1'
 check "refuses an unknown phase" '! "$SCRIPT" --phase 8 "${ARGS[@]}" >/dev/null 2>&1'
 check "refuses missing PR numbers" '! "$SCRIPT" --common-pr 1 >/dev/null 2>&1'
 check "wrong account touched nothing" '! grep -Eq "delete-stack|update-stack" "$STATE/calls"'
 
 reset_state
-check "a red CD run stops before the next merge" '! STUB_CONCLUSION=failure "$SCRIPT" "${ARGS[@]}" >/dev/null 2>&1 && ! grep -q "pr merge 2" "$STATE/calls"'
+check "a red CD run stops before the next merge" '! STUB_CONCLUSION=failure "$SCRIPT" "${ARGS[@]}" >/dev/null 2>&1 && ! grep -q "pr merge 3" "$STATE/calls"'
+
+# A red platform CD rerun stops phase 3 before users and Hikers merges.
+reset_state
+check "a red platform CD rerun stops the script" '! STUB_RERUN_CONCLUSION=failure "$SCRIPT" "${ARGS[@]}" >/dev/null 2>&1 && ! grep -q "pr merge 3" "$STATE/calls" && ! grep -q admin-create-user "$STATE/calls"'
+
+# A stacked pools PR is retargeted to main before its merge.
+reset_state
+echo release >"$STATE/base-5"
+out="$("$SCRIPT" "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
+check "stacked pools PR retargeted before merge" '(($(order "pr edit 5 --repo RonanPresle/hikers --base main") < $(order "pr merge 5")))'
 
 # A failed phase 7 prompt is not a pass.
 reset_state
@@ -187,6 +230,7 @@ check "refuses an e2e/.env.local that is not git-ignored" '! "$SCRIPT" --phase 4
 
 # Existing users, environments and secrets are skipped.
 reset_state
+pools_deployed
 out="$("$SCRIPT" --phase 4 "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
 : >"$STATE/calls"
 out="$("$SCRIPT" --phase 4 "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
