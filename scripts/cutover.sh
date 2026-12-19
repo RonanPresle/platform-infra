@@ -6,8 +6,11 @@
 # script can stop and resume. See README.md, "Cutover script".
 #
 #   scripts/cutover.sh [--dry-run] [--phase 1|2|3|4|5|6|7] \
-#     --common-pr <n> --platform-pr <n> --hikers-pr <n> \
-#     --pools-pr <n> --hikers-pools-pr <n>
+#     --common-pr <n> --hikers-pr <n> --hikers-pools-pr <n> --seed-pr <n>
+#
+# platform-infra itself is already merged (one PR, #132): phase 3 reruns its failed CD
+# run on main instead of merging PRs. Phase 3 needs --common-pr, phase 4 --hikers-pr and
+# --hikers-pools-pr, phase 5 --seed-pr.
 #
 # Environment overrides: CUTOVER_ENV (dev), CUTOVER_ACCOUNT (288497659558),
 # CUTOVER_REGION (ca-central-1), CUTOVER_OWNER (RonanPresle), CUTOVER_YES=1
@@ -32,6 +35,11 @@ CD_STACK="${ENV_NAME}-platform-infra-cd"
 SANDBOX_STACK="${ENV_NAME}-platform-infra-sandbox"
 OLD_AUTH_STACK="${ENV_NAME}-shared-auth"
 OLD_DOMAIN="rpsi-${ENV_NAME}-auth"
+PLATFORM_REPO_NAME="platform-infra"
+# The -cd exec roles resolve this parameter at deploy time; the pool stack that owns it
+# only deploys later (platform CD), so phase 3 plants a placeholder for the -cd deploy.
+CD_POOL_PARAM="/${ENV_NAME}/platform-infra/auth/user-pool-id"
+POOL_PLACEHOLDER="cutover-placeholder"
 HIKERS_DIR="${CUTOVER_HIKERS_DIR:-$ROOT/../hikers}"
 SEED_CMD="${CUTOVER_SEED_CMD:-pnpm seed}"
 OLD_SANDBOX_STACK="rpesandbox-hikers"
@@ -48,16 +56,15 @@ REUSED_ROLES=(
 DRY_RUN=0
 ONLY_PHASE=""
 COMMON_PR=""
-PLATFORM_PR=""
 HIKERS_PR=""
-POOLS_PR=""
 HIKERS_POOLS_PR=""
+SEED_PR=""
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 say() { printf '%s\n' "$*"; }
 
 usage() {
-  sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 # Run a mutating command, or only print it in dry-run mode.
@@ -96,10 +103,9 @@ parse_args() {
       --dry-run) DRY_RUN=1 ;;
       --phase) ONLY_PHASE="${2:?--phase needs a value}"; shift ;;
       --common-pr) COMMON_PR="${2:?--common-pr needs a value}"; shift ;;
-      --platform-pr) PLATFORM_PR="${2:?--platform-pr needs a value}"; shift ;;
       --hikers-pr) HIKERS_PR="${2:?--hikers-pr needs a value}"; shift ;;
-      --pools-pr) POOLS_PR="${2:?--pools-pr needs a value}"; shift ;;
       --hikers-pools-pr) HIKERS_POOLS_PR="${2:?--hikers-pools-pr needs a value}"; shift ;;
+      --seed-pr) SEED_PR="${2:?--seed-pr needs a value}"; shift ;;
       -h | --help) usage; exit 0 ;;
       *) usage >&2; die "unknown argument: $1" ;;
     esac
@@ -269,7 +275,21 @@ phase3_cd_stack() {
     return 0
   fi
   [[ "$status" == ABSENT ]] || die "$CD_STACK is in status $status; fix it first"
+  # A dynamic SSM reference to a missing parameter fails the deploy: plant a placeholder.
+  if [[ -z "$(pool_id auth)" ]]; then
+    say "$CD_POOL_PARAM does not exist yet; planting the placeholder $POOL_PLACEHOLDER for this deploy."
+    run aws ssm put-parameter --name "$CD_POOL_PARAM" --type String --value "$POOL_PLACEHOLDER"
+  fi
   run cdk_admin deploy "$CD_STACK"
+}
+
+# The pool stack creates the real parameter: a leftover placeholder would make it fail.
+phase3_clear_placeholder() {
+  if [[ "$(pool_id auth)" == "$POOL_PLACEHOLDER" ]]; then
+    run aws ssm delete-parameter --name "$CD_POOL_PARAM"
+  else
+    say "No placeholder to clear."
+  fi
 }
 
 # Waits for the CD run of a merge commit. Returns 0 when it succeeded.
@@ -300,6 +320,60 @@ wait_for_cd_run() {
   done
 }
 
+# Waits for attempt > $3 of a run to complete. Returns 0 when it succeeded.
+wait_for_run() {
+  local repo="$1" id="$2" min_attempt="$3" info status conclusion attempt tries=0
+  while :; do
+    info="$(gh run view "$id" --repo "$repo" --json status,conclusion,attempt)"
+    status="$(jq -r '.status' <<<"$info")"
+    conclusion="$(jq -r '.conclusion // ""' <<<"$info")"
+    attempt="$(jq -r '.attempt // 1' <<<"$info")"
+    if ((attempt > min_attempt)) && [[ "$status" == completed ]]; then
+      [[ "$conclusion" == success ]] && return 0
+      say "CD run $id of $repo ended with: $conclusion"
+      return 1
+    fi
+    if ((tries % 4 == 0)); then
+      say "Waiting for CD run $id of $repo ($status). Approve the '$ENV_NAME' environment if it waits: https://github.com/$repo/actions/runs/$id"
+    fi
+    tries=$((tries + 1))
+    sleep "$POLL"
+  done
+}
+
+# Reruns the latest CD run on main of a repo unless it already succeeded.
+rerun_cd_on_main() {
+  local repo="$1" runs id status conclusion attempt
+  runs="$(gh run list --repo "$repo" --workflow cd.yml --branch main \
+    --json databaseId,status,conclusion --limit 1)"
+  id="$(jq -r '.[0].databaseId // empty' <<<"$runs")"
+  [[ -n "$id" ]] || die "no cd.yml run on main in $repo"
+  status="$(jq -r '.[0].status' <<<"$runs")"
+  conclusion="$(jq -r '.[0].conclusion // ""' <<<"$runs")"
+  attempt="$(gh run view "$id" --repo "$repo" --json attempt --jq '.attempt')"
+  if [[ "$status" == completed && "$conclusion" == success ]]; then
+    say "Latest CD run $id on main of $repo already succeeded. Skipping."
+    return 0
+  fi
+  if [[ "$status" == completed ]]; then
+    run gh run rerun "$id" --repo "$repo"
+    ((DRY_RUN)) && return 0
+  else
+    attempt=$((attempt - 1))
+  fi
+  wait_for_run "$repo" "$id" "$attempt" || die "CD of $repo (run $id) failed; fix it, then rerun the script"
+  say "CD run $id of $repo is green."
+}
+
+# Points a PR at main when it is stacked on another branch.
+retarget_to_main() {
+  local repo="$1" pr="$2" base
+  base="$(gh pr view "$pr" --repo "$repo" --json baseRefName --jq '.baseRefName')"
+  if [[ "$base" == main ]]; then return 0; fi
+  say "$repo#$pr targets $base; retargeting it to main."
+  run gh pr edit "$pr" --repo "$repo" --base main
+}
+
 merge_pr() {
   local repo="$1" pr="$2" info state sha
   info="$(gh pr view "$pr" --repo "$repo" --json state,mergeCommit)"
@@ -320,17 +394,40 @@ merge_pr() {
   say "$repo#$pr merged and CD green."
 }
 
+# Deletes the legacy pool domain: the new pool stack reuses its prefix.
+phase3_domain() {
+  local old holder
+  old="$(old_pool_id)"
+  if [[ -z "$old" ]]; then
+    say "Legacy pool ${OLD_AUTH_STACK} is gone; no domain to delete."
+    return 0
+  fi
+  holder="$(aws cognito-idp describe-user-pool-domain --domain "$OLD_DOMAIN" \
+    --query DomainDescription.UserPoolId --output text | sed 's/^None$//')"
+  if [[ "$holder" != "$old" ]]; then
+    say "Domain $OLD_DOMAIN is not on the legacy pool (holder: ${holder:-none}). Skipping."
+    return 0
+  fi
+  run aws cognito-idp delete-user-pool-domain --domain "$OLD_DOMAIN" --user-pool-id "$old"
+}
+
 phase3() {
-  require_pr_inputs COMMON_PR PLATFORM_PR HIKERS_PR
-  plan "Phase 3: quiet window (CD and diff are down for minutes)" \
+  require_pr_inputs COMMON_PR
+  local platform="$OWNER/$PLATFORM_REPO_NAME"
+  plan "Phase 3: roles, CD and the pool domain" \
+    "Quiet window: CD and PR diffs are broken for every repo from the roles shrink until $CD_STACK is deployed (minutes). platform-infra CD has been red since the #132 merge and stays red until the rerun below is green." \
+    "Dev sign-in goes down when the $OLD_DOMAIN domain is deleted and only comes back when the Hikers pools PR is deployed (phase 4). The domain is deleted as late as possible, right before the rerun." \
     "Shrink $OLD_ROLES_STACK by: ${REUSED_ROLES[*]}." \
-    "Deploy $CD_STACK with the admin app." \
-    "Merge $OWNER/rpsi-common#$COMMON_PR, then $OWNER/platform-infra#$PLATFORM_PR, then $OWNER/hikers#$HIKERS_PR, checking each CD run before the next merge (approve '$ENV_NAME' by hand)."
+    "Deploy $CD_STACK with the admin app (a placeholder is planted at $CD_POOL_PARAM for the deploy and cleared right after: the real pool does not exist yet)." \
+    "Merge $OWNER/rpsi-common#$COMMON_PR and check its CD run." \
+    "Delete the $OLD_DOMAIN domain from the legacy pool (the new auth pool reuses it)." \
+    "Rerun the latest failed CD run on main of $platform and wait for it (approve '$ENV_NAME' by hand); it deploys the three auth pools."
   phase3_shrink
   phase3_cd_stack
+  phase3_clear_placeholder
   merge_pr "$OWNER/rpsi-common" "$COMMON_PR"
-  merge_pr "$OWNER/platform-infra" "$PLATFORM_PR"
-  merge_pr "$OWNER/hikers" "$HIKERS_PR"
+  phase3_domain
+  rerun_cd_on_main "$platform"
 }
 
 # --- Cognito and GitHub helpers (phase 4) ---------------------------------------
@@ -435,7 +532,7 @@ write_env_file() {
   mv "$tmp" "$f"
 }
 
-# --- Phase 4: pools -----------------------------------------------------------
+# --- Phase 4: pools and Hikers -----------------------------------------------------------
 
 owner_email() {
   if [[ -z "${OWNER_EMAIL:-}" ]]; then
@@ -459,22 +556,6 @@ owner_groups() {
   printf '%s\n' "${groups:-${CUTOVER_OWNER_GROUPS:-}}"
 }
 
-phase4_domain() {
-  local old holder
-  old="$(old_pool_id)"
-  if [[ -z "$old" ]]; then
-    say "Legacy pool ${OLD_AUTH_STACK} is gone; no domain to delete."
-    return 0
-  fi
-  holder="$(aws cognito-idp describe-user-pool-domain --domain "$OLD_DOMAIN" \
-    --query DomainDescription.UserPoolId --output text | sed 's/^None$//')"
-  if [[ "$holder" != "$old" ]]; then
-    say "Domain $OLD_DOMAIN is not on the legacy pool (holder: ${holder:-none}). Skipping."
-    return 0
-  fi
-  run aws cognito-idp delete-user-pool-domain --domain "$OLD_DOMAIN" --user-pool-id "$old"
-}
-
 phase4_owner() {
   local pool id groups group
   groups="$(owner_groups)"
@@ -483,7 +564,7 @@ phase4_owner() {
     id="$(pool_id "$pool")"
     if [[ -z "$id" ]]; then
       ((DRY_RUN)) && { say "[dry-run] pool $pool is not deployed yet; owner user skipped."; continue; }
-      die "pool $pool has no published id; did the pools PR deploy?"
+      die "pool $pool has no published id; did the platform CD run of phase 3 deploy the pools?"
     fi
     if user_exists "$id" "$OWNER_EMAIL"; then
       say "Owner already exists in $pool. Skipping creation."
@@ -545,29 +626,27 @@ phase4_e2e_user() {
 }
 
 phase4() {
-  require_pr_inputs POOLS_PR HIKERS_POOLS_PR
+  require_pr_inputs HIKERS_PR HIKERS_POOLS_PR
   require_hikers_dir
   require_env_file_ignored
   owner_email
-  plan "Phase 4: pools" \
-    "Delete the $OLD_DOMAIN domain from the legacy pool ${OLD_AUTH_STACK} (if it is still there)." \
-    "Merge $OWNER/platform-infra#$POOLS_PR and wait for its CD." \
-    "Redeploy $CD_STACK and deploy $SANDBOX_STACK with the admin app." \
+  plan "Phase 4: pools and Hikers" \
     "Create $OWNER_EMAIL in the pools ${POOLS[*]} with a Cognito-emailed temporary password, in its legacy groups." \
     "Create one e2e user per pool (plus addresses on the owner's address); the password is printed once." \
     "Store them in the $OWNER/hikers Environments dev and preview (created if missing) and in $ENV_FILE_REL." \
-    "Merge $OWNER/hikers#$HIKERS_POOLS_PR."
-  phase4_domain
-  merge_pr "$OWNER/platform-infra" "$POOLS_PR"
+    "Redeploy $CD_STACK (it now resolves the real pool id) and deploy $SANDBOX_STACK with the admin app." \
+    "Merge $OWNER/hikers#$HIKERS_PR (phase 3 tier deploy, still reads the legacy pool) and check its CD run, then retarget $OWNER/hikers#$HIKERS_POOLS_PR to main if needed and merge it (new pool params), checking its CD run. Dev sign-in is back once that run is green."
+  phase4_owner
+  local pool
+  for pool in "${POOLS[@]}"; do phase4_e2e_user "$pool"; done
   run cdk_admin deploy "$CD_STACK"
   if stack_is_healthy "$(stack_status "$SANDBOX_STACK")"; then
     say "$SANDBOX_STACK is already deployed. Skipping."
   else
     run cdk_admin deploy "$SANDBOX_STACK"
   fi
-  phase4_owner
-  local pool
-  for pool in "${POOLS[@]}"; do phase4_e2e_user "$pool"; done
+  merge_pr "$OWNER/hikers" "$HIKERS_PR"
+  retarget_to_main "$OWNER/hikers" "$HIKERS_POOLS_PR"
   merge_pr "$OWNER/hikers" "$HIKERS_POOLS_PR"
 }
 
@@ -601,11 +680,14 @@ seed_table() {
 
 phase5() {
   local status table new_stack="${NEW_SANDBOX_ENV}-hikers"
+  require_pr_inputs SEED_PR
   plan "Phase 5: sandbox" \
+    "Merge $OWNER/hikers#$SEED_PR (the seed command) if it is still open." \
     "Update the Hikers clone ($HIKERS_DIR) to main." \
     "Destroy $OLD_SANDBOX_STACK (retained log groups go in phase 6)." \
     "Deploy $new_stack through the tier 1b chain with the admin session." \
     "Seed its table and ${ENV_NAME}-hikers-data with: $SEED_CMD <table> (upsert by key)."
+  merge_pr "$OWNER/hikers" "$SEED_PR"
   hikers_ready
   status="$(stack_status "$OLD_SANDBOX_STACK")"
   if [[ "$status" == ABSENT ]]; then
@@ -722,8 +804,9 @@ main() {
   require_tools
   require_admin_sso
   # Fail before phase 1 changes anything if phase 3 would lack its inputs.
-  if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 3 ]]; then require_pr_inputs COMMON_PR PLATFORM_PR HIKERS_PR; fi
-  if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 4 ]]; then require_pr_inputs POOLS_PR HIKERS_POOLS_PR; fi
+  if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 3 ]]; then require_pr_inputs COMMON_PR; fi
+  if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 4 ]]; then require_pr_inputs HIKERS_PR HIKERS_POOLS_PR; fi
+  if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 5 ]]; then require_pr_inputs SEED_PR; fi
   if ((DRY_RUN)); then say "Dry run: mutating commands are printed, not run."; fi
   if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 1 ]]; then phase1; fi
   if [[ -z "$ONLY_PHASE" || "$ONLY_PHASE" == 2 ]]; then phase2; fi
