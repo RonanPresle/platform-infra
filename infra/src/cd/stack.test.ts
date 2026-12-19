@@ -70,6 +70,13 @@ describe.each(['hikers', 'platform-infra'])('CD chain of %s', (repo) => {
     expect(JSON.stringify(pass.Resource)).toContain(`${p}-cfn-exec`)
   })
 
+  it('reads only the CDK bootstrap version parameter', () => {
+    const allow = inline(`${p}-cdk-deploy`).find((s) => s.Action === 'ssm:GetParameter')
+    expect(allow.Effect).toBe('Allow')
+    expect(JSON.stringify(allow.Resource)).toContain(':ssm:ca-central-1:111111111111:parameter/cdk-bootstrap/hnb659fds/version')
+    expect([allow.Resource].flat()).toHaveLength(1)
+  })
+
   it('denies the admin stacks', () => {
     const deny = inline(`${p}-cdk-deploy`).find((s) => s.Action === 'cloudformation:*')
     const text = JSON.stringify(deny.Resource)

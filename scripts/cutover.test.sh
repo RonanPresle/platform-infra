@@ -157,6 +157,7 @@ check "no platform-infra PR is merged" '! grep "^gh pr merge" "$STATE/calls" | g
 order() { grep -n -e "$1" "$STATE/calls" | head -1 | cut -d: -f1; }
 check "placeholder planted, then -cd deployed, then placeholder cleared" '[[ "$(grep -c "put-parameter --name /dev/platform-infra/auth/user-pool-id --type String --value cutover-placeholder" "$STATE/calls")" == 1 ]] && (($(order put-parameter) < $(order "cdk deploy dev-platform-infra-cd") && $(order "cdk deploy dev-platform-infra-cd") < $(order delete-parameter)))'
 check "domain deleted after common merge and before the platform CD rerun" '(($(order "pr merge 1") < $(order delete-user-pool-domain) && $(order delete-user-pool-domain) < $(order "run rerun")))'
+check "-cd deployed before the platform CD rerun" '(($(order "cdk deploy dev-platform-infra-cd") < $(order "run rerun")))'
 check "platform CD run 77 rerun, not a new merge" 'grep -q "gh run rerun 77 --repo RonanPresle/platform-infra" "$STATE/calls"'
 check "owner users created after the rerun" '(($(order "run rerun") < $(order "admin-create-user")))'
 check "-cd deployed twice (placeholder, then real pool id)" '[[ "$(grep -c "cdk deploy dev-platform-infra-cd" "$STATE/calls")" == 2 ]]'
@@ -186,8 +187,8 @@ check "audit lists the role naming a bootstrap role" 'grep -q "some-ci" <<<"$out
 out="$("$SCRIPT" "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
 check "rerun skips phase 1" 'grep -q "Phase 1: already done" <<<"$out"'
 check "rerun skips shrink" 'grep -q "nothing to shrink" <<<"$out"'
-check "rerun skips CD deploy" 'grep -q "already deployed" <<<"$out"'
-check "rerun only redeploys -cd (cdk no-ops when unchanged)" '[[ "$(grep -c "cdk deploy" "$STATE/calls")" == 1 ]] && grep -q "cdk deploy dev-platform-infra-cd" "$STATE/calls"'
+check "rerun redeploys -cd in phase 3 for the latest roles" 'grep -q "Redeploying it" <<<"$out"'
+check "rerun only redeploys -cd (phases 3 and 4; cdk no-ops when unchanged)" '[[ "$(grep -c "cdk deploy" "$STATE/calls")" == 2 ]] && [[ "$(grep -c "cdk deploy dev-platform-infra-cd" "$STATE/calls")" == 2 ]]'
 check "rerun skips the green platform CD run" 'grep -q "already succeeded" <<<"$out"'
 check "rerun makes no other mutating call" '! grep -E "$MUTATING" "$STATE/calls" | grep -v "cdk deploy dev-platform-infra-cd" | grep -q .'
 

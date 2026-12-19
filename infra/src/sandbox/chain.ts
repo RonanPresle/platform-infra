@@ -36,6 +36,6 @@ export function sandboxDeployStatements({ repo, users, partition, region, accoun
   return [
     // An empty Resource list is invalid: with no user the role simply has no stack to act on.
     ...(stacks.length > 0 ? [{ Effect: 'Allow' as const, Action: CFN_ACTIONS, Resource: stacks }] : []),
-    ...execRoleDeployStatements(partition, account, sandboxRoleName(repo, 'cfn-exec'), bucketArn, repo),
+    ...execRoleDeployStatements(partition, region, account, sandboxRoleName(repo, 'cfn-exec'), bucketArn, repo),
   ]
 }
