@@ -192,6 +192,20 @@ check "rerun only redeploys -cd (phases 3 and 4; cdk no-ops when unchanged)" '[[
 check "rerun skips the green platform CD run" 'grep -q "already succeeded" <<<"$out"'
 check "rerun makes no other mutating call" '! grep -E "$MUTATING" "$STATE/calls" | grep -v "cdk deploy dev-platform-infra-cd" | grep -q .'
 
+# An already deployed -cd still needs the placeholder when the real pool parameter is missing.
+reset_state
+echo UPDATE_COMPLETE >"$STATE/stack-dev-platform-infra-cd"
+out="$("$SCRIPT" --phase 3 "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
+check "deployed -cd without the pool parameter: placeholder planted before the first -cd deploy" '(($(order "put-parameter --name /dev/platform-infra/auth/user-pool-id --type String --value cutover-placeholder") < $(order "cdk deploy dev-platform-infra-cd")))'
+check "deployed -cd without the pool parameter: placeholder deleted after the deploy" '(($(order "cdk deploy dev-platform-infra-cd") < $(order delete-parameter)))'
+check "the first -cd deploy was a redeploy" 'grep -q "Redeploying it" <<<"$out"'
+
+reset_state
+echo UPDATE_COMPLETE >"$STATE/stack-dev-platform-infra-cd"
+pools_deployed
+out="$("$SCRIPT" --phase 3 "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
+check "deployed -cd with the real pool parameter: no placeholder" '! grep -Eq "put-parameter|delete-parameter" "$STATE/calls" && grep -q "cdk deploy dev-platform-infra-cd" "$STATE/calls"'
+
 reset_state
 out="$("$SCRIPT" --dry-run "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
 check "dry run mutates nothing" '! grep -Eq "$MUTATING" "$STATE/calls"'

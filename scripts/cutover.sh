@@ -273,11 +273,11 @@ phase3_cd_stack() {
   if stack_is_healthy "$status"; then
     # Redeploy even so: the platform CD rerun needs the latest -cd roles (cdk no-ops when unchanged).
     say "$CD_STACK is already deployed ($status). Redeploying it so the rerun gets the latest roles."
-    run cdk_admin deploy "$CD_STACK"
-    return 0
+  else
+    [[ "$status" == ABSENT ]] || die "$CD_STACK is in status $status; fix it first"
   fi
-  [[ "$status" == ABSENT ]] || die "$CD_STACK is in status $status; fix it first"
-  # A dynamic SSM reference to a missing parameter fails the deploy: plant a placeholder.
+  # A dynamic SSM reference to a missing parameter fails the deploy, redeploys included
+  # (the placeholder of the first deploy is cleared right after it): plant one.
   if [[ -z "$(pool_id auth)" ]]; then
     say "$CD_POOL_PARAM does not exist yet; planting the placeholder $POOL_PLACEHOLDER for this deploy."
     run aws ssm put-parameter --name "$CD_POOL_PARAM" --type String --value "$POOL_PLACEHOLDER"
