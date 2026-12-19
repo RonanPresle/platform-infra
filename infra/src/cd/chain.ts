@@ -53,7 +53,7 @@ export function cdDeployStatements({ repo, env, partition, region, account, buck
   return [
     { Effect: 'Allow', Action: CFN_ACTIONS, Resource: [stack(`${env}-${repo}`), stack(`${env}-${repo}-*`)] },
     { Effect: 'Deny', Action: ['cloudformation:*'], Resource: adminStackNames(env).map(stack) },
-    ...execRoleDeployStatements(partition, account, cdRoleName(env, repo, 'cfn-exec'), bucketArn, repo),
+    ...execRoleDeployStatements(partition, region, account, cdRoleName(env, repo, 'cfn-exec'), bucketArn, repo),
   ]
 }
 

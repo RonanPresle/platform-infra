@@ -271,7 +271,9 @@ phase3_cd_stack() {
   local status
   status="$(stack_status "$CD_STACK")"
   if stack_is_healthy "$status"; then
-    say "$CD_STACK is already deployed ($status). Skipping."
+    # Redeploy even so: the platform CD rerun needs the latest -cd roles (cdk no-ops when unchanged).
+    say "$CD_STACK is already deployed ($status). Redeploying it so the rerun gets the latest roles."
+    run cdk_admin deploy "$CD_STACK"
     return 0
   fi
   [[ "$status" == ABSENT ]] || die "$CD_STACK is in status $status; fix it first"

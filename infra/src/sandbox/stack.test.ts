@@ -58,6 +58,13 @@ describe('sandbox chain', () => {
     expect(exec(make(['rpe', 'bob'])).filter((s: string) => !execBefore.includes(s)).every((s: string) => s.includes('sb-bob') && !s.includes('sb-rpe'))).toBe(true)
   })
 
+  it('reads only the CDK bootstrap version parameter', () => {
+    const allow = inline(template, `${p}-cdk-deploy`).find((s) => s.Action === 'ssm:GetParameter')
+    expect(allow.Effect).toBe('Allow')
+    expect(JSON.stringify(allow.Resource)).toContain(':ssm:ca-central-1:111111111111:parameter/cdk-bootstrap/hnb659fds/version')
+    expect([allow.Resource].flat()).toHaveLength(1)
+  })
+
   it('keeps the tier 1a guards', () => {
     const stmts = inline(template, `${p}-cdk-deploy`)
     const denies = stmts.filter((s) => s.Effect === 'Deny')
