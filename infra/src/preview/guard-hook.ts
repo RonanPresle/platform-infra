@@ -4,7 +4,7 @@ import { AnyPrincipal, Effect, PolicyStatement, Role, ServicePrincipal } from 'a
 import { BlockPublicAccess, Bucket, BucketEncryption, ObjectOwnership } from 'aws-cdk-lib/aws-s3'
 import { BucketDeployment, Source } from 'aws-cdk-lib/aws-s3-deployment'
 import { Construct } from 'constructs'
-import { PREVIEW_HOOK_ALIAS, PREVIEW_RULES_KEY, previewRulesBucketName } from './naming.ts'
+import { PREVIEW_HOOK_ALIAS, PREVIEW_HOOK_STACK_FILTER, PREVIEW_RULES_KEY, previewRulesBucketName } from './naming.ts'
 
 export interface PreviewGuardHookProps {
   readonly env: string
@@ -72,7 +72,7 @@ export class PreviewGuardHook extends Construct {
       failureMode: 'FAIL',
       hookStatus: 'ENABLED',
       ruleLocation: { uri: `s3://${this.rulesBucket.bucketName}/${PREVIEW_RULES_KEY}` },
-      stackFilters: { filteringCriteria: 'ALL', stackNames: { include: ['pr-*'] } },
+      stackFilters: { filteringCriteria: 'ALL', stackNames: { include: [PREVIEW_HOOK_STACK_FILTER] } },
       // Schema: either `targets` or `actions` + `invocationPoints`, never both (cfn-lint F3018).
       targetFilters: {
         targets: HOOK_ACTIONS.flatMap((action) =>

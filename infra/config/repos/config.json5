@@ -1,0 +1,6 @@
+// Every repo that deploys through platform-infra, listed once. Shared defaults, overridden by config.<env>.json5.
+// Tier blocks are opt-in: cd and diff list the CD environments (only the platform environment is valid),
+// sandbox and preview enable that tier. No name is configured here: they are derived from the environment, repo and tier.
+{
+  repos: [],
+}

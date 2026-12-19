@@ -24,7 +24,7 @@ function synth(resourceTypes: string[]) {
   const stack = new PreviewStack(new App(), 'test', {
     config: {
       account, region: 'ca-central-1', env: 'dev',
-      repos: [{ owner: 'O', ownerId: '1', repo: 'hikers', repoId: '2', preview: { resourceTypes } }],
+      repos: [{ owner: 'O', ownerId: '1', repo: 'hikers', repoId: '2', resourceTypes }],
     },
     catalog,
   })

@@ -1,9 +1,9 @@
-import { NOT_DELETE, type CatalogEntry, type NamePatterns } from './types.ts'
+import { NOT_DELETE, type CatalogEntry, type TierProfile } from './types.ts'
 
-const userPoolArn = (p: NamePatterns) => `arn:*:cognito-idp:*:*:userpool/${p.previewUserPoolId}`
+const userPoolArn = (p: TierProfile) => `arn:*:cognito-idp:*:*:userpool/${p.userPoolId}`
 
-// Callback and logout URLs: the preview API's URL, or localhost. A `Fn::Sub` string is judged on its literal text.
-const URL_PATTERN = '/^(https:\\/\\/[^\\/:]+\\.execute-api\\.[a-z0-9-]+\\.amazonaws\\.com(\\/.*)?|http:\\/\\/localhost(:[0-9]+)?(\\/.*)?)$/'
+// Callback and logout URLs: a loopback host (any port and path), or the own API's endpoint (see CLIENT_GUARD).
+const LOOPBACK_URL = '/^http:\\/\\/(localhost|127\\.0\\.0\\.1|\\[::1\\])(:[0-9]+)?(\\/.*)?$/'
 
 const DYNAMIC_REF = '/^\\{\\{resolve:ssm:\\/[a-z0-9-]+\\/platform-infra\\/preview-auth\\/user-pool-id\\}\\}$/'
 const PARAM_DEFAULT = '/^\\/[a-z0-9-]+\\/platform-infra\\/preview-auth\\/user-pool-id$/'
@@ -17,6 +17,7 @@ const CLIENT_GUARD = `# Cognito app clients in the shared preview pool: preview-
 rule cognito_client_properties when HookContext.TargetName == "STACK" ${NOT_DELETE} Resources exists {
   let clients = Resources.*[ Type == "AWS::Cognito::UserPoolClient" ]
   let params = Parameters
+  let resources = Resources
   when %clients !empty {
     %clients {
       let pool_ref = Properties.UserPoolId.Ref
@@ -30,8 +31,26 @@ rule cognito_client_properties when HookContext.TargetName == "STACK" ${NOT_DELE
       when Properties.AllowedOAuthFlows exists { Properties.AllowedOAuthFlows[*] in ["code"] }
       when Properties.AllowedOAuthScopes exists { Properties.AllowedOAuthScopes[*] in ["openid", "email", "profile"] }
       when Properties.SupportedIdentityProviders exists { Properties.SupportedIdentityProviders[*] in ["COGNITO"] }
-      when Properties.CallbackURLs exists { Properties.CallbackURLs[*] == ${URL_PATTERN} }
-      when Properties.LogoutURLs exists { Properties.LogoutURLs[*] == ${URL_PATTERN} }
+      when Properties.CallbackURLs exists {
+        Properties.CallbackURLs[*] {
+          this == ${LOOPBACK_URL} or
+          this['Fn::GetAtt'] {
+            let target = this[0]
+            this[1] == "ApiEndpoint"
+            %resources.%target.Type == "AWS::ApiGatewayV2::Api"
+          }
+        }
+      }
+      when Properties.LogoutURLs exists {
+        Properties.LogoutURLs[*] {
+          this == ${LOOPBACK_URL} or
+          this['Fn::GetAtt'] {
+            let target = this[0]
+            this[1] == "ApiEndpoint"
+            %resources.%target.Type == "AWS::ApiGatewayV2::Api"
+          }
+        }
+      }
       when Properties.ExplicitAuthFlows exists { Properties.ExplicitAuthFlows[*] in ["ALLOW_USER_SRP_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"] }
     }
   }

@@ -1,3 +1,4 @@
+import { previewProfile } from '../chain.ts'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -6,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { PREVIEW_CATALOG } from './index.ts'
 import { DYNAMODB_TABLE } from './dynamodb-table.ts'
 
-const patterns = { stack: 'pr-*-hikers', resource: 'pr-*-hikers-*', rolePath: 'role/preview/hikers/*', previewUserPoolId: 'POOL' }
+const patterns = previewProfile('hikers', 'dev')
 const arns = ['arn:*:dynamodb:*:*:table/pr-*-hikers-*', 'arn:*:dynamodb:*:*:table/pr-*-hikers-*/index/*']
 
 describe('DynamoDB table catalog entry', () => {

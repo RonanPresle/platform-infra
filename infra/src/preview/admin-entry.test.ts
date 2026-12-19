@@ -13,6 +13,6 @@ describe('admin-only preview stack entry point', () => {
   it('is synthesized by the admin app with the standard bootstrap', () => {
     const admin = bin('admin.ts')
     expect(admin).toMatch(/new PreviewStack/)
-    expect(admin).toMatch(/new DefaultStackSynthesizer\(\)/)
+    expect(admin).toMatch(/synthesizer: adminSynthesizer\(\)/)
   })
 })

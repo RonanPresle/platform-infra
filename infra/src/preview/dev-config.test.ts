@@ -1,14 +1,11 @@
-import { fileURLToPath } from 'node:url'
 import { App } from 'aws-cdk-lib'
 import { Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
-import { loadConfig } from '../config.ts'
-import { previewConfigSchema } from './config.ts'
+import { loadPreviewConfig } from './config.ts'
 import { generatePreviewRules } from './guard-rules.ts'
 import { PreviewStack } from './stack.ts'
 
-const dir = fileURLToPath(new URL('../../config/preview', import.meta.url))
-const config = loadConfig('dev', dir, previewConfigSchema)
+const config = loadPreviewConfig('dev')
 const template = Template.fromStack(new PreviewStack(new App(), 'dev-platform-infra-preview', { config }))
 
 const names = (type: string) =>
@@ -27,7 +24,7 @@ describe('dev preview config synth (hikers)', () => {
   })
 
   it('generates the hikers rules', () => {
-    const rules = generatePreviewRules(config.repos.map((r) => ({ repo: r.repo, resourceTypes: r.preview.resourceTypes })))
+    const rules = generatePreviewRules(config.repos.map((r) => ({ repo: r.repo, resourceTypes: r.resourceTypes })))
     expect(rules).toContain('hikers')
     for (const rule of ['apigwv2_api_owned', 'cognito_client_properties', 'cognito_branding_client_owned']) {
       expect(rules).toContain(rule)

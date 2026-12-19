@@ -1,7 +1,7 @@
-import { NOT_DELETE, type CatalogEntry, type NamePatterns } from './types.ts'
+import { NOT_DELETE, type CatalogEntry, type TierProfile } from './types.ts'
 
-const functionArn = (p: NamePatterns) => `arn:*:lambda:*:*:function:${p.resource}`
-const logGroupArn = (p: NamePatterns) => `arn:*:logs:*:*:log-group:/aws/lambda/${p.resource}`
+const functionArn = (p: TierProfile) => `arn:*:lambda:*:*:function:${p.resource}`
+const logGroupArn = (p: TierProfile) => `arn:*:logs:*:*:log-group:/aws/lambda/${p.resource}`
 
 /** `AWS::Lambda::Function`: scoped to `function:pr-*-<repo>-*`, with PassRole limited to the repo's preview role path. */
 export const LAMBDA_FUNCTION: CatalogEntry = {

@@ -11,13 +11,13 @@ function synth(groups: string[] = []): Template {
     groups,
     env: 'dev' as const,
   }
-  return Template.fromStack(new AuthStack(new App(), 'test', { config }))
+  return Template.fromStack(new AuthStack(new App(), 'test', { config, pool: 'auth' }))
 }
 
 describe('AuthStack', () => {
-  it('creates a user pool named <env>-shared-auth', () => {
+  it('creates a user pool named <env>-platform-infra-auth', () => {
     synth().hasResourceProperties('AWS::Cognito::UserPool', {
-      UserPoolName: 'dev-shared-auth',
+      UserPoolName: 'dev-platform-infra-auth',
     })
   })
 
@@ -107,7 +107,7 @@ describe('AuthStack', () => {
     const template = synth()
     const [userPoolLogicalId] = Object.keys(template.findResources('AWS::Cognito::UserPool'))
     template.hasResourceProperties('AWS::SSM::Parameter', {
-      Name: '/dev/shared/auth/user-pool-id',
+      Name: '/dev/platform-infra/auth/user-pool-id',
       Type: 'String',
       Value: { Ref: userPoolLogicalId },
     })
@@ -117,7 +117,7 @@ describe('AuthStack', () => {
     const template = synth()
     const [domainLogicalId] = Object.keys(template.findResources('AWS::Cognito::UserPoolDomain'))
     template.hasResourceProperties('AWS::SSM::Parameter', {
-      Name: '/dev/shared/auth/domain',
+      Name: '/dev/platform-infra/auth/domain',
       Type: 'String',
       Value: {
         'Fn::Join': ['', [{ Ref: domainLogicalId }, '.auth.ca-central-1.amazoncognito.com']],
@@ -158,7 +158,7 @@ describe('AuthStack as the preview pool', () => {
     Template.fromStack(
       new AuthStack(new App(), 'test', {
         config,
-        naming: { poolName: 'dev-platform-infra-preview-auth', ssmPrefix: '/dev/platform-infra/preview-auth' },
+        pool: 'preview-auth',
       }),
     )
 
@@ -178,7 +178,30 @@ describe('AuthStack as the preview pool', () => {
     t.hasResourceProperties('AWS::SSM::Parameter', { Name: '/dev/platform-infra/preview-auth/domain' })
   })
 
-  it('creates the same groups as the dev pool', () => {
+  it('creates the same groups as the auth pool', () => {
     template().resourceCountIs('AWS::Cognito::UserPoolGroup', 2)
+  })
+})
+
+describe('AuthStack as the sandbox pool', () => {
+  const config = {
+    account: '111111111111',
+    region: 'ca-central-1',
+    domainPrefix: 'rpsi-dev-sandbox-auth',
+    groups: ['hikers-viewer', 'hikers-editor'],
+    env: 'dev' as const,
+  }
+  const template = () => Template.fromStack(new AuthStack(new App(), 'test', { config, pool: 'sandbox-auth' }))
+
+  it('names the pool <env>-platform-infra-sandbox-auth with its own domain', () => {
+    const t = template()
+    t.hasResourceProperties('AWS::Cognito::UserPool', { UserPoolName: 'dev-platform-infra-sandbox-auth' })
+    t.hasResourceProperties('AWS::Cognito::UserPoolDomain', { Domain: 'rpsi-dev-sandbox-auth' })
+  })
+
+  it('publishes /dev/platform-infra/sandbox-auth/user-pool-id and creates the groups', () => {
+    const t = template()
+    t.hasResourceProperties('AWS::SSM::Parameter', { Name: '/dev/platform-infra/sandbox-auth/user-pool-id' })
+    t.resourceCountIs('AWS::Cognito::UserPoolGroup', 2)
   })
 })

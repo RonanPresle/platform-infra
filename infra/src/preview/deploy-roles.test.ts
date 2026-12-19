@@ -13,7 +13,7 @@ const bucketArn = 'arn:aws:s3:::bucket'
 function synth() {
   return Template.fromStack(
     new PreviewStack(new App(), 'test', {
-      config: { account, region, env: 'dev', repos: [{ ...identity, preview: { resourceTypes: [] } }] },
+      config: { account, region, env: 'dev', repos: [{ ...identity, resourceTypes: [] }] },
     }),
   )
 }

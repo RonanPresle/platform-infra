@@ -37,11 +37,11 @@ flowchart TB
 
 | Tier | Who starts it | Can deploy | Can never |
 |---|---|---|---|
-| 0 | The admin, by hand | The CDK bootstrap, the OIDC provider, every role of tiers 1-3 with their permission boundaries, the preview asset bucket, the Guard Hook | - |
+| 0 | The admin, by hand | The CDK bootstrap, the OIDC provider, every role of tiers 1-3 with their permission boundaries, the asset buckets, the Guard Hook. The tier 1a chains and the CD asset bucket live in `<env>-platform-infra-cd`, the tier 1b ones and the sandbox asset bucket in `<env>-platform-infra-sandbox`, the preview ones in `<env>-platform-infra-preview`. | - |
 | 1a | CD on `main`, after approval | The repo's own `<env>` stacks. It creates IAM roles only under its own name prefix, always with a platform boundary. | Touch tier 0 stacks, or assume the `hnb659fds` deploy or exec roles |
 | 1b | A developer, through a non-admin SSO identity (for now the admin SSO session, [#109](https://github.com/RonanPresle/platform-infra/issues/109)) | The listed users' own `sb-<user>-<repo>` stacks, under the same rules as 1a | Same as 1a |
 | 2 | A PR run | Only `pr-*` stacks of allowlisted resource types, its own Cognito app client, and the preview asset bucket | Write to the `hnb659fds` bucket, or use a role that `dev` deploys use |
-| 3 | A PR or `main` run | Nothing: `cdk diff` only | Write anything |
+| 3 | A PR or `main` run | Nothing: `cdk diff` only. `<env>-<repo>-github-diff` in `<env>-platform-infra-cd` holds only `cloudformation:DescribeStacks` and `GetTemplate` on `<env>-<repo>` and `<env>-<repo>-*` stacks | Write anything, or assume any role |
 
 Everything except the `CDKToolkit` stack is CDK code in this repo and goes
 through review. Tier 0 stays out of CD on purpose: CD can deploy tier 1

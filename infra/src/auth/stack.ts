@@ -10,12 +10,13 @@ import {
 import { StringParameter } from 'aws-cdk-lib/aws-ssm'
 import type { Construct } from 'constructs'
 import type { Environment } from '../config.ts'
+import { type AuthPool, authPoolName, authPoolSsmPrefix } from './pools.ts'
 import type { AuthConfig } from './config.ts'
 
 export interface AuthStackProps extends StackProps {
   readonly config: AuthConfig & { env: Environment }
-  /** Pool name and SSM prefix; defaults to the shared dev pool convention. */
-  readonly naming?: { readonly poolName: string; readonly ssmPrefix: string }
+  /** Which pool this stack is: sets the pool name and the SSM prefix. */
+  readonly pool: AuthPool
 }
 
 export class AuthStack extends Stack {
@@ -25,8 +26,8 @@ export class AuthStack extends Stack {
   constructor(scope: Construct, id: string, props: AuthStackProps) {
     const { account, region, domainPrefix, groups, env } = props.config
     super(scope, id, { ...props, env: { account, region } })
-    const poolName = props.naming?.poolName ?? `${env}-shared-auth`
-    const ssmPrefix = props.naming?.ssmPrefix ?? `/${env}/shared/auth`
+    const poolName = authPoolName(env, props.pool)
+    const ssmPrefix = authPoolSsmPrefix(env, props.pool)
     this.userPool = new UserPool(this, 'UserPool', {
       userPoolName: poolName,
       signInAliases: { email: true },

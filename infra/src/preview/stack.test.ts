@@ -10,7 +10,7 @@ const repo = (name: string) => ({
   ownerId: '1',
   repo: name,
   repoId: '2',
-  preview: { resourceTypes: [] },
+  resourceTypes: [],
 })
 const role = (name: string) => `arn:${'${AWS::Partition}'}:iam::${account}:role/${name}`
 

@@ -10,6 +10,7 @@
     "cdk:synth": "cdk synth -c env=dev",
     "cdk:diff": "cdk diff",
     "cdk:deploy": "cdk deploy",
+    "cdk:admin:synth": "cdk synth -a \"node bin/admin.ts\" -c env=dev",
     "cdk:admin:diff": "cdk diff -a \"node bin/admin.ts\" -c env=dev",
     "cdk:admin:deploy": "cdk deploy -a \"node bin/admin.ts\" -c env=dev --output cdk-admin.out"
   },

@@ -81,7 +81,7 @@ flowchart LR
 | Bucket | Deployed by | Write | Read | Why it is separate |
 |---|---|---|---|---|
 | `cdk-hnb659fds-assets-<account>-<region>` | Admin (`CDKToolkit`) | Only the `hnb659fds` file-publishing role, used only by the admin | The `hnb659fds` deploy and exec roles | Tier 0 deploys run as `AdministratorAccess`. A file planted here would run with admin power. |
-| `<env>-platform-infra-cd-assets-<account>-<rc>` | Admin (`<env>-platform-infra-cd`) | `<env>-<repo>-file-publish`, under `<repo>/*` only | `<env>-<repo>-cdk-deploy`, `-cfn-exec` and `-file-publish`, under `<repo>/*` only | A repo's CD can't plant assets for another repo's CD or for tier 0. A preview can't read CD assets. |
+| `<env>-platform-infra-cd-assets-<account>-<rc>` | Admin (`<env>-platform-infra-cd`, built from each repo's `cd` block in `infra/config/repos/`) | `<env>-<repo>-file-publish`, under `<repo>/*` only | `<env>-<repo>-cdk-deploy`, `-cfn-exec` and `-file-publish`, under `<repo>/*` only | A repo's CD can't plant assets for another repo's CD or for tier 0. A preview can't read CD assets. |
 | `<env>-platform-infra-sandbox-assets-<account>-<rc>` | Admin (`<env>-platform-infra-sandbox`) | `sandbox-<repo>-file-publish`, under `<repo>/*` only | `sandbox-<repo>-cdk-deploy`, `-cfn-exec` and `-file-publish`, under `<repo>/*` only | Sandbox code is unreviewed local code. It must never write where CD or tier 0 reads. Objects expire after 30 days. |
 | `<env>-platform-infra-preview-assets-<account>-<rc>` (exists) | Admin (`<env>-platform-infra-preview`) | `preview-<repo>-file-publish`, under `<repo>/*` only | `preview-<repo>-cdk-deploy`, `-cfn-exec` and `-file-publish`, under `<repo>/*` only | PR code is semi-trusted. It must never write where CD or tier 0 reads. |
 | `<env>-platform-infra-preview-rules-<account>-<rc>` (exists) | Admin (`<env>-platform-infra-preview`) | Only the `BucketDeployment` handler role of the admin stack | The Guard Hook execution role | The rules that guard previews can only change through an admin deploy. |
@@ -93,6 +93,6 @@ except from that repo's file-publish role, deny writes outside every repo
 prefix, and deny reads under `<repo>/*` except from that repo's deploy, exec
 and file-publish roles. Every bucket uses SSE-S3, Block Public Access,
 `BucketOwnerEnforced` and TLS only, and is kept (`RETAIN`) when its stack is
-deleted.
+deleted. The CD bucket never expires objects (a rollback may need an old asset); it only aborts unfinished multipart uploads after 1 day.
 
 Tier 3 (diff) reads no bucket: `cdk diff --method=template` needs no assets.

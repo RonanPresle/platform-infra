@@ -16,7 +16,7 @@ const R = 'repo:RonanPresle@4003829/hikers@2'
 function synth() {
   return Template.fromStack(
     new PreviewStack(new App(), 'test', {
-      config: { account, region, env: 'dev', repos: [{ ...identity, preview: { resourceTypes: [] } }] },
+      config: { account, region, env: 'dev', repos: [{ ...identity, resourceTypes: [] }] },
     }),
   )
 }

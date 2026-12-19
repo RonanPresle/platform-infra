@@ -1,63 +1,44 @@
-import { App, Stack } from 'aws-cdk-lib'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { App, FileAssetPackaging, Stack } from 'aws-cdk-lib'
 import { describe, expect, it } from 'vitest'
-import { parseBootstrapFlag, platformSynthesizer } from './synthesizer.ts'
+import { platformSynthesizer } from './synthesizer.ts'
 
-describe('parseBootstrapFlag', () => {
-  it('returns false when undefined', () => {
-    expect(parseBootstrapFlag(undefined)).toBe(false)
-  })
-
-  it('returns false for false and "false"', () => {
-    expect(parseBootstrapFlag(false)).toBe(false)
-    expect(parseBootstrapFlag('false')).toBe(false)
-  })
-
-  it('returns true for true and "true"', () => {
-    expect(parseBootstrapFlag(true)).toBe(true)
-    expect(parseBootstrapFlag('true')).toBe(true)
-  })
-
-  it('throws on invalid values', () => {
-    expect(() => parseBootstrapFlag('yes')).toThrow('Invalid bootstrap flag "yes": expected true or false')
-    expect(() => parseBootstrapFlag(1)).toThrow('Invalid bootstrap flag "1": expected true or false')
-  })
-})
-
-function synthArtifact(bootstrap?: boolean) {
+function synthArtifact() {
   const app = new App()
   const stack = new Stack(app, 'test', {
     env: { account: '111111111111', region: 'ca-central-1' },
-    synthesizer: platformSynthesizer('dev', bootstrap),
+    synthesizer: platformSynthesizer({ env: 'dev', account: '111111111111', region: 'ca-central-1' }),
   })
   return app.synth().getStackArtifact(stack.artifactId)
 }
 
+const role = (name: string) => `arn:\${AWS::Partition}:iam::111111111111:role/dev-platform-infra-${name}`
+
 describe('platformSynthesizer', () => {
-  it('uses the scoped cdk deploy role by default', () => {
-    expect(synthArtifact().assumeRoleArn).toBe(
-      'arn:${AWS::Partition}:iam::111111111111:role/dev-platform-infra-cdk-deploy',
-    )
+  it('uses platform-infra\'s own chain roles', () => {
+    const artifact = synthArtifact()
+    expect(artifact.assumeRoleArn).toBe(role('cdk-deploy'))
+    expect(artifact.cloudFormationExecutionRoleArn).toBe(role('cfn-exec'))
   })
 
-  it('uses the scoped cfn execution role by default', () => {
-    expect(synthArtifact().cloudFormationExecutionRoleArn).toBe(
-      'arn:${AWS::Partition}:iam::111111111111:role/dev-platform-infra-cfn-exec',
-    )
+  it('publishes assets with the file-publish role to the CD bucket under platform-infra/', () => {
+    const app = new App()
+    const stack = new Stack(app, 'test', {
+      env: { account: '111111111111', region: 'ca-central-1' },
+      synthesizer: platformSynthesizer({ env: 'dev', account: '111111111111', region: 'ca-central-1' }),
+    })
+    const location = stack.synthesizer.addFileAsset({ fileName: 'asset.txt', packaging: FileAssetPackaging.FILE, sourceHash: 'abc123' })
+    expect(location.bucketName).toBe('dev-platform-infra-cd-assets-111111111111-cac1')
+    expect(location.objectKey).toBe('platform-infra/abc123.txt')
+    const assembly = app.synth()
+    const assets = readFileSync(join(assembly.directory, `${stack.artifactId}.assets.json`), 'utf8')
+    expect(assets).toContain(role('file-publish'))
   })
 
-  it('keeps the default cdk lookup role', () => {
-    expect(synthArtifact().lookupRole?.arn).toBe(
-      'arn:${AWS::Partition}:iam::111111111111:role/cdk-hnb659fds-lookup-role-111111111111-ca-central-1',
-    )
-  })
-
-  it('uses the default cdk bootstrap roles when bootstrap is true', () => {
-    const artifact = synthArtifact(true)
-    expect(artifact.assumeRoleArn).toBe(
-      'arn:${AWS::Partition}:iam::111111111111:role/cdk-hnb659fds-deploy-role-111111111111-ca-central-1',
-    )
-    expect(artifact.cloudFormationExecutionRoleArn).toBe(
-      'arn:${AWS::Partition}:iam::111111111111:role/cdk-hnb659fds-cfn-exec-role-111111111111-ca-central-1',
-    )
+  it('has no lookup role and never names an hnb659fds role', () => {
+    const artifact = synthArtifact()
+    expect(artifact.lookupRole).toBeUndefined()
+    expect(JSON.stringify(artifact.assembly.manifest)).not.toContain('hnb659fds-')
   })
 })
