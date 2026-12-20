@@ -376,24 +376,69 @@ retarget_to_main() {
   run gh pr edit "$pr" --repo "$repo" --base main
 }
 
-merge_pr() {
-  local repo="$1" pr="$2" info state sha
-  info="$(gh pr view "$pr" --repo "$repo" --json state,mergeCommit)"
-  state="$(jq -r '.state' <<<"$info")"
+# Squash-merges a PR unless it is already merged. Does not look at any CD run.
+merge_pr_only() {
+  local repo="$1" pr="$2" state
+  state="$(gh pr view "$pr" --repo "$repo" --json state --jq '.state')"
   case "$state" in
     MERGED) say "$repo#$pr is already merged." ;;
     OPEN)
       confirm "Merge $repo#$pr now?" || die "stopped by the admin"
       run gh pr merge "$pr" --repo "$repo" --squash
-      ((DRY_RUN)) && return 0
-      info="$(gh pr view "$pr" --repo "$repo" --json state,mergeCommit)"
       ;;
     *) die "$repo#$pr is $state, expected OPEN or MERGED" ;;
   esac
+}
+
+# Waits for the CD run of the merge commit of a merged PR (green or fail).
+check_pr_cd() {
+  local repo="$1" pr="$2" info sha
+  ((DRY_RUN)) && { say "[dry-run] would check the CD run of $repo#$pr"; return 0; }
+  info="$(gh pr view "$pr" --repo "$repo" --json mergeCommit)"
   sha="$(jq -r '.mergeCommit.oid // empty' <<<"$info")"
   [[ -n "$sha" ]] || die "$repo#$pr has no merge commit yet"
   wait_for_cd_run "$repo" "$sha" || die "CD of $repo#$pr failed; fix it, then rerun the script"
   say "$repo#$pr merged and CD green."
+}
+
+merge_pr() {
+  merge_pr_only "$1" "$2"
+  check_pr_cd "$1" "$2"
+}
+
+# Stops when a PR cannot be merged to main as is (GitHub computes this lazily: UNKNOWN is retried).
+require_mergeable() {
+  local repo="$1" pr="$2" base_pr="$3" state tries=0
+  ((DRY_RUN)) && return 0
+  while :; do
+    state="$(gh pr view "$pr" --repo "$repo" --json mergeable --jq '.mergeable')"
+    [[ "$state" == MERGEABLE ]] && return 0
+    if [[ "$state" != UNKNOWN ]] || ((tries >= 8)); then break; fi
+    tries=$((tries + 1))
+    sleep "$POLL"
+  done
+  die "$repo#$pr is $state against main after the squash merge of #$base_pr. Rebase it onto main by hand, then rerun the script:
+  git fetch origin
+  git switch <branch of #$pr>
+  git rebase --onto origin/main <last commit of #$base_pr's old branch> <branch of #$pr>
+  git push --force-with-lease
+(or, if the #$base_pr commits are already identical on main, a plain 'git rebase origin/main'). I changed nothing."
+}
+
+# Merges two stacked PRs (second is stacked on first) back to back. Only the CD run of the
+# last merge commit is checked: the first one can never go green when the first PR still
+# deploys with the legacy configuration that the second one replaces.
+merge_stacked_prs() {
+  local repo="$1" first="$2" second="$3" state
+  state="$(gh pr view "$second" --repo "$repo" --json state --jq '.state')"
+  [[ "$state" == OPEN || "$state" == MERGED ]] || die "$repo#$second is $state, expected OPEN or MERGED"
+  merge_pr_only "$repo" "$first"
+  if [[ "$state" == OPEN ]]; then
+    retarget_to_main "$repo" "$second"
+    require_mergeable "$repo" "$second" "$first"
+    merge_pr_only "$repo" "$second"
+  fi
+  check_pr_cd "$repo" "$second"
 }
 
 # Deletes the legacy pool domain: the new pool stack reuses its prefix.
@@ -642,7 +687,7 @@ phase4() {
     "Create one e2e user per pool (plus addresses on the owner's address); the password is printed once." \
     "Store them in the $OWNER/hikers Environments dev and preview (created if missing) and in $ENV_FILE_REL." \
     "Redeploy $CD_STACK (it now resolves the real pool id) and deploy $SANDBOX_STACK with the admin app." \
-    "Merge $OWNER/hikers#$HIKERS_PR (phase 3 tier deploy, still reads the legacy pool) and check its CD run, then retarget $OWNER/hikers#$HIKERS_POOLS_PR to main if needed and merge it (new pool params), checking its CD run. Dev sign-in is back once that run is green."
+    "Merge $OWNER/hikers#$HIKERS_PR (phase 3 tier deploy, still reads the legacy pool) and $OWNER/hikers#$HIKERS_POOLS_PR (new pool params) back to back: retarget the second to main if needed (it stops with rebase instructions if GitHub reports it as conflicting). Only the CD run of the last merge commit (#$HIKERS_POOLS_PR) is checked: the CD of #$HIKERS_PR cannot go green because the -cd role already reads the new pool. Dev sign-in is back once that run is green."
   phase4_owner
   local pool
   for pool in "${POOLS[@]}"; do phase4_e2e_user "$pool"; done
@@ -652,9 +697,7 @@ phase4() {
   else
     run cdk_admin deploy "$SANDBOX_STACK"
   fi
-  merge_pr "$OWNER/hikers" "$HIKERS_PR"
-  retarget_to_main "$OWNER/hikers" "$HIKERS_POOLS_PR"
-  merge_pr "$OWNER/hikers" "$HIKERS_POOLS_PR"
+  merge_stacked_prs "$OWNER/hikers" "$HIKERS_PR" "$HIKERS_POOLS_PR"
 }
 
 # --- Phase 5: sandbox ---------------------------------------------------------
