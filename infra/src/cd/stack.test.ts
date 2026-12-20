@@ -1,6 +1,7 @@
 import { App } from 'aws-cdk-lib'
 import { Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
+import { expectBoundaryArnLike } from '../boundary-condition.test-support.ts'
 import { loadCdConfig, type CdConfig } from './config.ts'
 import { CdStack } from './stack.ts'
 
@@ -98,6 +99,7 @@ describe.each(['hikers', 'platform-infra'])('CD chain of %s', (repo) => {
       if (iam) for (const r of [s.Resource].flat()) expect(r).toBe(`arn:*:iam::*:role/cd/${repo}/dev/*`)
     }
     if (text.includes("iam:CreateRole")) expect(text).toContain(`policy/${p}-boundary`)
+    expectBoundaryArnLike(inline(`${p}-cfn-exec`), `${p}-boundary`, undefined, false)
   })
 })
 

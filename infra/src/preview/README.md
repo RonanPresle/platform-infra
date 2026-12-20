@@ -44,7 +44,7 @@ Entries live in `infra/src/preview/catalog/`; a repo lists the ones it may use i
 
 | Type | Exec role | Boundary runtime | Guard rules |
 |---|---|---|---|
-| `AWS::IAM::Role` | `CreateRole`, `AttachRolePolicy`, `UpdateAssumeRolePolicy` on `role/preview/<repo>/*` only with `iam:PermissionsBoundary` = `preview-<repo>-boundary`; delete, detach, get, list, tag, update without it; `PassRole` only for roles under the path | none (`iam:*` is denied) | `iam_role_boundary`: the role's `PermissionsBoundary` is `preview-<repo>-boundary` (repo from the stack name); skipped on delete |
+| `AWS::IAM::Role` | `CreateRole`, `AttachRolePolicy`, `UpdateAssumeRolePolicy` on `role/preview/<repo>/*` only with `iam:PermissionsBoundary` `ArnLike` `arn:*:iam::*:policy/preview-<repo>-boundary`; delete, detach, get, list, tag, update without it; `PassRole` only for roles under the path | none (`iam:*` is denied) | `iam_role_boundary`: the role's `PermissionsBoundary` is `preview-<repo>-boundary` (repo from the stack name); skipped on delete |
 | `AWS::IAM::Policy` | `PutRolePolicy`, `DeleteRolePolicy` under the same boundary condition; `GetRolePolicy` | none | none (the role path and boundary are enforced by the IAM entry and `role_path`) |
 
 ## Exec role and boundary (per repo)

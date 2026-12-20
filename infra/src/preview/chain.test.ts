@@ -3,6 +3,8 @@ import { Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
 import type { Catalog } from './catalog/index.ts'
 import { PreviewStack } from './stack.ts'
+import { PREVIEW_CATALOG } from './catalog/index.ts'
+import { expectBoundaryArnLike } from '../boundary-condition.test-support.ts'
 
 const account = '111111111111'
 const catalog: Catalog = {
@@ -114,4 +116,14 @@ describe('Hook lockout', () => {
       expect(JSON.stringify(statements)).toContain('type/*')
     })
   }
+})
+
+describe('preview exec role with the real catalog', () => {
+  it('guards role mutations with ArnLike on the repo boundary', () => {
+    const stack = new PreviewStack(new App(), 'real', {
+      config: { account, region: 'ca-central-1', env: 'dev', repos: [{ owner: 'O', ownerId: '1', repo: 'hikers', repoId: '2', resourceTypes: ['AWS::IAM::Role', 'AWS::IAM::Policy'] }] },
+      catalog: PREVIEW_CATALOG,
+    })
+    expectBoundaryArnLike(execStatements(Template.fromStack(stack)), 'preview-hikers-boundary')
+  })
 })

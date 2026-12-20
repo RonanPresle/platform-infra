@@ -2,13 +2,13 @@ import type { CatalogEntry, TierProfile, PolicyStatementJson } from './types.ts'
 
 const rolesArn = (p: TierProfile) => `arn:*:iam::*:${p.rolePath}`
 
-/** Every mutation of a role's trust, policies or boundary needs the repo's boundary on the role. */
+/** Every mutation of a role's trust, policies or boundary needs the repo's boundary on the role. ArnLike, not StringEquals: the pattern has wildcards. */
 function withBoundary(p: TierProfile, actions: string[]): PolicyStatementJson {
   return {
     Effect: 'Allow',
     Action: actions,
     Resource: [rolesArn(p)],
-    Condition: { StringEquals: { 'iam:PermissionsBoundary': `arn:*:iam::*:policy/${p.boundaryName}` } },
+    Condition: { ArnLike: { 'iam:PermissionsBoundary': `arn:*:iam::*:policy/${p.boundaryName}` } },
   }
 }
 
