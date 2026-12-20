@@ -45,7 +45,12 @@ case "$1 $2" in
   "cognito-idp admin-list-groups-for-user") printf 'hikers-viewer\thikers-editor\n' ;;
   "cognito-idp admin-add-user-to-group") ;;
   "cognito-idp admin-set-user-password")
-    jq -c . <"${4#file://}" >>"$STATE/password-payloads" ;;
+    # Real aws v2 cannot read cli-input-json from a pipe or /dev/fd: demand a regular file.
+    f="${4#file://}"
+    [[ "$3" == --cli-input-json && "$4" == file://* && -f "$f" && ! -p "$f" ]] \
+      || { echo "Error parsing parameter 'cli-input-json': Invalid JSON received." >&2; exit 252; }
+    echo "$f" >>"$STATE/password-files"
+    jq -c . <"$f" >>"$STATE/password-payloads" ;;
   "cloudformation list-stack-resources") echo "table-of-$4" ;;
   "logs describe-log-groups") if [[ -f "$STATE/loggroups" ]]; then jq -R . "$STATE/loggroups" | jq -s .; else echo '[]'; fi ;;
   "logs delete-log-group") grep -vx "$4" "$STATE/loggroups" >"$STATE/lg.tmp" || true; mv "$STATE/lg.tmp" "$STATE/loggroups" ;;
@@ -176,6 +181,8 @@ pw_sb="$(sed -n "s/^E2E_USER_PASSWORD=//p" "$TMP/hikers/e2e/.env.local")"
 check "secrets set for dev and preview" '[[ "$(cat "$STATE/secretval-dev-E2E_USER_EMAIL")" == "owner+e2e-dev@example.com" && -n "$pw_prev" ]]'
 check "sandbox pair in the ignored .env.local" '[[ -n "$pw_sb" && "$(stat -c %a "$TMP/hikers/e2e/.env.local")" == 600 ]]'
 check "each password reached Cognito and was printed once" '[[ "$(grep -c -F "$pw_dev" <<<"$out")" == 1 && "$(grep -c -F "$pw_sb" <<<"$out")" == 1 && "$(grep -c -F "$pw_prev" <<<"$out")" == 1 && "$(grep -c -F "\"Password\":\"$pw_dev\"" "$STATE/password-payloads")" == 1 ]]'
+check "password input was a regular file, removed afterwards" '[[ -s "$STATE/password-files" ]] && while read -r f; do [[ ! -e "$f" ]] || exit 1; done <"$STATE/password-files"'
+check "password not in the aws argv or the script output" '! grep -F -e "$pw_dev" -e "$pw_sb" -e "$pw_prev" "$STATE/calls" | grep -q . && [[ "$(grep -c -F "$pw_dev" <<<"$out")" == 1 ]]'
 check "no password in the command log" '! grep -q -F -e "$pw_dev" -e "$pw_sb" -e "$pw_prev" "$STATE/calls"'
 check "no password in the repo or the script output files" '! grep -rq -F -e "$pw_dev" -e "$pw_sb" -e "$pw_prev" "$TMP/hikers/.git" "$TMP/hikers/.gitignore"'
 check "old sandbox destroyed, new one deployed" 'grep -q "delete-stack --stack-name rpesandbox-hikers" "$STATE/calls" && grep -q "cdk deploy sb-rpe-hikers" "$STATE/calls"'

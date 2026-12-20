@@ -470,14 +470,19 @@ user_exists() {
   die "cannot read user $2 in $1: $out"
 }
 
-# Sets a permanent password. The value goes through a file descriptor and the
-# environment of jq only, never through an argument list.
+# Sets a permanent password. aws v2 cannot read cli-input-json from a pipe or
+# /dev/fd, so the JSON goes through a private temp file removed on return. The
+# value reaches jq through its environment only, never an argument list.
 cognito_set_password() {
-  local pool="$1" user="$2" password="$3" fd
-  exec {fd}< <(PW="$password" jq -n --arg p "$pool" --arg u "$user" \
-    '{UserPoolId: $p, Username: $u, Password: env.PW, Permanent: true}')
-  aws cognito-idp admin-set-user-password --cli-input-json "file:///dev/fd/$fd" >/dev/null
-  exec {fd}<&-
+  local pool="$1" user="$2" password="$3" tmp rc=0
+  tmp="$(umask 077 && mktemp)"
+  # shellcheck disable=SC2064  # expand the path now: tmp is local and gone at RETURN
+  trap "rm -f '$tmp'; trap - RETURN" RETURN
+  PW="$password" jq -n --arg p "$pool" --arg u "$user" \
+    '{UserPoolId: $p, Username: $u, Password: env.PW, Permanent: true}' >"$tmp"
+  aws cognito-idp admin-set-user-password --cli-input-json "file://$tmp" >/dev/null || rc=$?
+  rm -f "$tmp"
+  return "$rc"
 }
 
 # 24 random characters plus one of each class the pool policy asks for.
