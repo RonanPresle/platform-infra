@@ -43,6 +43,7 @@ case "$1 $2" in
     if [[ -f "$STATE/user-$4-$6" ]]; then echo '{}'; else echo "An error occurred (UserNotFoundException)" >&2; exit 254; fi ;;
   "cognito-idp admin-create-user") touch "$STATE/user-$4-$6" ;;
   "cognito-idp admin-list-groups-for-user") printf 'hikers-viewer\thikers-editor\n' ;;
+  "cognito-idp list-groups") printf 'hikers-editor\thikers-viewer\tunrelated\n' ;;
   "cognito-idp admin-add-user-to-group") ;;
   "cognito-idp admin-set-user-password")
     # Real aws v2 cannot read cli-input-json from a pipe or /dev/fd: demand a regular file.
@@ -291,5 +292,29 @@ out="$("$SCRIPT" --phase 4 "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
 : >"$STATE/calls"
 out="$("$SCRIPT" --phase 4 "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
 check "phase 4 rerun creates no user and sets no secret" '! grep -Eq "admin-create-user|admin-set-user-password|secret set|api -X PUT" "$STATE/calls"'
+
+# e2e users join the Hikers groups, on first creation and on every rerun.
+reset_state
+pools_deployed
+out="$("$SCRIPT" --phase 4 "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
+check "e2e users added to hikers-editor and hikers-viewer in every pool" '[[ "$(grep -c "admin-add-user-to-group .*--username owner+e2e-.*--group-name hikers-editor" "$STATE/calls")" == 3 && "$(grep -c "admin-add-user-to-group .*--username owner+e2e-.*--group-name hikers-viewer" "$STATE/calls")" == 3 ]]'
+check "e2e users are not added to groups outside the Hikers pair" '! grep "admin-add-user-to-group" "$STATE/calls" | grep -q "owner+e2e-.*unrelated"'
+check "groups are added after the password is set" '(($(order admin-set-user-password) < $(order "admin-add-user-to-group .*owner+e2e")))' 
+: >"$STATE/calls"
+out="$("$SCRIPT" --phase 4 "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
+check "rerun with stored credentials still ensures the groups" '[[ "$(grep -c "admin-add-user-to-group .*--username owner+e2e-" "$STATE/calls")" == 6 ]] && ! grep -Eq "admin-set-user-password|secret set" "$STATE/calls"'
+check "the skip message names --reset-e2e" 'grep -q -e "--reset-e2e" <<<"$out"'
+
+# --reset-e2e rotates the password of existing users and stores it again.
+: >"$STATE/calls"; : >"$STATE/password-payloads"
+out="$("$SCRIPT" --phase 4 --reset-e2e "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
+check "--reset-e2e resets the three passwords, creates no user, stores the secrets again" '[[ "$(grep -c admin-set-user-password "$STATE/calls")" == 3 && "$(grep -c admin-create-user.*e2e "$STATE/calls")" == 0 && "$(grep -c "secret set" "$STATE/calls")" == 4 ]]'
+pw_new="$(cat "$STATE/secretval-dev-E2E_USER_PASSWORD")"
+check "--reset-e2e stored the new password, printed once, never in argv" '[[ "$pw_new" != "$pw_dev" && "$(grep -c -F "$pw_new" <<<"$out")" == 1 ]] && ! grep -q -F "$pw_new" "$STATE/calls"'
+check "--reset-e2e keeps the groups" '[[ "$(grep -c "admin-add-user-to-group .*--username owner+e2e-" "$STATE/calls")" == 6 ]]'
+check "the plan documents --reset-e2e" 'grep -q -e "--reset-e2e" <<<"$out"'
+: >"$STATE/calls"
+out="$("$SCRIPT" --dry-run --phase 4 --reset-e2e "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
+check "dry run with --reset-e2e mutates nothing" '! grep -Eq "$MUTATING" "$STATE/calls"'
 
 exit "$fail"
