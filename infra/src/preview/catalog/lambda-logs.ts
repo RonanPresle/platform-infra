@@ -17,6 +17,7 @@ export const LAMBDA_FUNCTION: CatalogEntry = {
         'lambda:TagResource',
         'lambda:UntagResource',
         'lambda:ListTags',
+        'lambda:GetFunctionConfiguration',
         'lambda:GetFunctionCodeSigningConfig',
         'lambda:GetRuntimeManagementConfig',
         'lambda:GetFunctionRecursionConfig',
@@ -59,6 +60,8 @@ export const LAMBDA_PERMISSION: CatalogEntry = {
       Resource: [functionArn(p)],
       Condition: { StringEquals: { 'lambda:Principal': 'apigateway.amazonaws.com' } },
     },
+    // The handler reads the function policy back; GetPolicy takes no principal condition.
+    { Effect: 'Allow', Action: ['lambda:GetPolicy'], Resource: [functionArn(p)] },
   ],
   readOnlyActions: [],
   runtimeStatements: () => [],
@@ -84,9 +87,14 @@ export const LOG_GROUP: CatalogEntry = {
         'logs:TagResource',
         'logs:UntagResource',
         'logs:ListTagsForResource',
+        // Legacy tag actions: older handlers and CloudWatch Logs' own checks still evaluate these.
+        'logs:TagLogGroup',
+        'logs:UntagLogGroup',
+        'logs:ListTagsLogGroup',
         'logs:DeleteLogGroup',
       ],
-      Resource: [logGroupArn(p)],
+      // Logs evaluates some actions on the group ARN and others on the `:*` form.
+      Resource: [logGroupArn(p), `${logGroupArn(p)}:*`],
     },
   ],
   readOnlyActions: ['logs:DescribeLogGroups'],

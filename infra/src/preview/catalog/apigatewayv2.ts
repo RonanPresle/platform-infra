@@ -1,6 +1,10 @@
 import type { CatalogEntry } from './types.ts'
 
-const API_ACTIONS = ['apigateway:GET', 'apigateway:POST', 'apigateway:PUT', 'apigateway:PATCH', 'apigateway:DELETE']
+// TagResource and UntagResource are named in the denials CloudFormation reports for stage and API tagging (hikers CD, #118).
+const API_ACTIONS = ['apigateway:GET', 'apigateway:POST', 'apigateway:PUT', 'apigateway:PATCH', 'apigateway:DELETE', 'apigateway:TagResource', 'apigateway:UntagResource']
+
+// Ids are generated, so the narrowest forms are the API collection, an API with its stages, and the tag ARNs of those.
+const API_RESOURCES = ['arn:*:apigateway:*::/apis', 'arn:*:apigateway:*::/apis/*', 'arn:*:apigateway:*::/apis/*/stages', 'arn:*:apigateway:*::/apis/*/stages/*', 'arn:*:apigateway:*::/tags/*']
 
 /**
  * The child types (`Integration`, `Route`, `Authorizer`, `Stage`) must hang off an `Api` of the same
@@ -22,7 +26,7 @@ const API_OWNERSHIP_GUARD = `rule apigwv2_api_owned when HookContext.TargetName 
  * so the exec role gets API Gateway V2 on /apis/* and the Guard rule enforces ownership by reference.
  */
 export const APIGATEWAY_V2: CatalogEntry = {
-  execRoleStatements: () => [{ Effect: 'Allow', Action: API_ACTIONS, Resource: ['arn:*:apigateway:*::/apis', 'arn:*:apigateway:*::/apis/*', 'arn:*:apigateway:*::/tags/*'] }],
+  execRoleStatements: () => [{ Effect: 'Allow', Action: API_ACTIONS, Resource: API_RESOURCES }],
   readOnlyActions: [],
   // API Gateway is called through its public URL: no IAM action at runtime.
   runtimeStatements: () => [],

@@ -20,8 +20,8 @@ describe('ApiGatewayV2 catalog entry', () => {
     expect(APIGATEWAY_V2.execRoleStatements(patterns)).toEqual([
       {
         Effect: 'Allow',
-        Action: ['apigateway:GET', 'apigateway:POST', 'apigateway:PUT', 'apigateway:PATCH', 'apigateway:DELETE'],
-        Resource: ['arn:*:apigateway:*::/apis', 'arn:*:apigateway:*::/apis/*', 'arn:*:apigateway:*::/tags/*'],
+        Action: ['apigateway:GET', 'apigateway:POST', 'apigateway:PUT', 'apigateway:PATCH', 'apigateway:DELETE', 'apigateway:TagResource', 'apigateway:UntagResource'],
+        Resource: ['arn:*:apigateway:*::/apis', 'arn:*:apigateway:*::/apis/*', 'arn:*:apigateway:*::/apis/*/stages', 'arn:*:apigateway:*::/apis/*/stages/*', 'arn:*:apigateway:*::/tags/*'],
       },
     ])
     expect(APIGATEWAY_V2.readOnlyActions).toEqual([])

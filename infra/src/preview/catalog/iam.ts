@@ -15,10 +15,10 @@ function withBoundary(p: TierProfile, actions: string[]): PolicyStatementJson {
 /** Roles under the profile's role path: created with the boundary, passable only from that path. */
 export const IAM_ROLE: CatalogEntry = {
   execRoleStatements: (p) => [
-    withBoundary(p, ['iam:CreateRole', 'iam:AttachRolePolicy', 'iam:UpdateAssumeRolePolicy']),
+    withBoundary(p, ['iam:CreateRole', 'iam:AttachRolePolicy', 'iam:UpdateAssumeRolePolicy', 'iam:PutRolePermissionsBoundary']),
     {
       Effect: 'Allow',
-      Action: ['iam:DeleteRole', 'iam:DetachRolePolicy', 'iam:GetRole', 'iam:ListAttachedRolePolicies', 'iam:ListRolePolicies', 'iam:TagRole', 'iam:UntagRole', 'iam:UpdateRole'],
+      Action: ['iam:DeleteRole', 'iam:DetachRolePolicy', 'iam:GetRole', 'iam:ListAttachedRolePolicies', 'iam:ListRolePolicies', 'iam:ListRoleTags', 'iam:TagRole', 'iam:UntagRole', 'iam:UpdateRole'],
       Resource: [rolesArn(p)],
     },
     // Lambda is the only catalog service that takes a role; the Lambda entry carries the same condition.

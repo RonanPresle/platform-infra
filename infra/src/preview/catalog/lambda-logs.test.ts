@@ -40,7 +40,7 @@ describe('lambda and log group catalog entries', () => {
     expect(exec).toContainEqual(
       expect.objectContaining({
         Action: expect.arrayContaining(['logs:CreateLogGroup', 'logs:DeleteLogGroup']),
-        Resource: ['arn:*:logs:*:*:log-group:/aws/lambda/pr-*-hikers-*'],
+        Resource: ['arn:*:logs:*:*:log-group:/aws/lambda/pr-*-hikers-*', 'arn:*:logs:*:*:log-group:/aws/lambda/pr-*-hikers-*:*'],
       }),
     )
   })
