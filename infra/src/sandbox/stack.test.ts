@@ -1,6 +1,7 @@
 import { App } from 'aws-cdk-lib'
 import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
+import { expectBoundaryArnLike } from '../boundary-condition.test-support.ts'
 import { loadSandboxConfig, type SandboxConfig } from './config.ts'
 import { SandboxStack } from './stack.ts'
 
@@ -92,6 +93,7 @@ describe('sandbox chain', () => {
     }
     expect([...seen].sort()).toEqual([...allowed].sort())
     expect(text).toContain(`policy/${p}-boundary`)
+    expectBoundaryArnLike(exec, `${p}-boundary`, undefined, false)
   })
 
   it('has no repo-wide or sb-* pattern for stacks, resources, roles or parameters', () => {

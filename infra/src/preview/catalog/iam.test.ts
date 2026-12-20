@@ -1,4 +1,6 @@
 import { previewProfile } from '../chain.ts'
+import { expectBoundaryArnLike, wildcardMatches } from '../../boundary-condition.test-support.ts'
+import { tierProfile } from '../../tier-profile.ts'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -29,8 +31,20 @@ describe('IAM catalog entries', () => {
     for (const action of guarded) {
       const hits = iamStatements().filter((s) => s.Action.includes(action))
       expect(hits, action).toHaveLength(1)
-      expect(hits[0]).toMatchObject({ Effect: 'Allow', Resource: [ROLES], Condition: { StringEquals: { 'iam:PermissionsBoundary': BOUNDARY } } })
+      expect(hits[0]).toMatchObject({ Effect: 'Allow', Resource: [ROLES], Condition: { ArnLike: { 'iam:PermissionsBoundary': BOUNDARY } } })
     }
+  })
+
+  it.each(['preview', 'cd', 'sandbox'] as const)('matches the real boundary ARN of the %s profile with ArnLike', (tier) => {
+    const profile = tierProfile(tier, 'hikers', 'dev')
+    const statements = [...PREVIEW_CATALOG['AWS::IAM::Role']!.execRoleStatements(profile), ...PREVIEW_CATALOG['AWS::IAM::Policy']!.execRoleStatements(profile)]
+    expectBoundaryArnLike(statements, profile.boundaryName)
+  })
+
+  it('wildcard matcher treats * as a wildcard and the rest literally', () => {
+    expect(wildcardMatches('arn:*:iam::*:policy/a-boundary', 'arn:aws:iam::1:policy/a-boundary')).toBe(true)
+    expect(wildcardMatches('arn:*:iam::*:policy/a-boundary', 'arn:aws:iam::1:policy/a-boundary-x')).toBe(false)
+    expect(wildcardMatches('a.b', 'axb')).toBe(false)
   })
 
   it('scopes the other role actions to the path, without the condition', () => {
