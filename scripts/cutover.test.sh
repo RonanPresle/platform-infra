@@ -279,6 +279,27 @@ check "both merged, red CD on the second: fails" '! "$SCRIPT" --phase 4 "${ARGS[
 reset_state
 check "a declined audit stops phase 7" '! printf "n\n" | CUTOVER_YES=0 "$SCRIPT" --phase 7 "${ARGS[@]}" >/dev/null 2>&1'
 
+# Phase 7 prompts once per listed role, then once at the end; each reads the real stdin,
+# not the role list that feeds the loop.
+out="$(printf "y\ny\n" | CUTOVER_YES=0 "$SCRIPT" --phase 7 "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
+check "phase 7 shows both prompts and accepts two answers on stdin" '[[ "$(grep -c "\[y/N\]" <<<"$out")" == 2 ]] && grep -q "Audited some-ci" <<<"$out" && grep -q "Phase 7 done" <<<"$out"'
+out="$(printf "y\nn\n" | CUTOVER_YES=0 "$SCRIPT" --phase 7 "${ARGS[@]}" 2>&1)" && { echo "$out"; fail=1; }
+check "phase 7: the second answer reaches the final prompt" 'grep -q "Audited some-ci" <<<"$out" && grep -q "Audit complete" <<<"$out" && ! grep -q "Phase 7 done" <<<"$out"'
+out="$(printf "n\ny\n" | CUTOVER_YES=0 "$SCRIPT" --phase 7 "${ARGS[@]}" 2>&1)" && { echo "$out"; fail=1; }
+check "phase 7: the first answer reaches the per-role prompt" '! grep -q "Audit complete" <<<"$out"'
+out="$(CUTOVER_YES=0 "$SCRIPT" --phase 7 "${ARGS[@]}" 2>&1 </dev/null)" && { echo "$out"; fail=1; }
+check "phase 7 without any answer says so instead of declining silently" 'grep -q "no answer on stdin" <<<"$out" && grep -q "CUTOVER_YES" <<<"$out"'
+
+# Phase 6 prompts (plan, then the log group deletion) also read stdin.
+reset_state
+echo UPDATE_COMPLETE >"$STATE/stack-dev-platform-infra-cd"
+out="$(printf "y\ny\n" | CUTOVER_YES=0 "$SCRIPT" --phase 6 "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
+check "phase 6 accepts the plan and the log group prompts from stdin" '[[ "$(grep -c "\[y/N\]" <<<"$out")" == 2 ]] && [[ "$(grep -c delete-log-group "$STATE/calls")" == 2 ]]'
+reset_state
+echo UPDATE_COMPLETE >"$STATE/stack-dev-platform-infra-cd"
+out="$(printf "y\nn\n" | CUTOVER_YES=0 "$SCRIPT" --phase 6 "${ARGS[@]}" 2>&1)" && { echo "$out"; fail=1; }
+check "phase 6: declining the log group prompt deletes no log group" '! grep -q delete-log-group "$STATE/calls" && grep -q "Delete these 2 log groups" <<<"$out"'
+
 # Refuse to write a password into a file that is not git-ignored.
 reset_state
 : >"$TMP/hikers/.gitignore"

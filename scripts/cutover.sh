@@ -84,7 +84,13 @@ confirm() {
     say "$prompt [y/N] y (CUTOVER_YES)"
     return 0
   fi
-  read -r -p "$prompt [y/N] " answer
+  # Print the prompt ourselves: read -p stays silent when stdin is not a terminal.
+  printf '%s [y/N] ' "$prompt" >&2
+  if ! read -r answer; then
+    printf '\n' >&2
+    say "no answer on stdin; run in a terminal or set CUTOVER_YES=1 to skip confirmations"
+    return 1
+  fi
   [[ "$answer" == [yY] || "$answer" == [yY][eE][sS] ]]
 }
 
@@ -848,7 +854,7 @@ roles_naming_bootstrap() {
 }
 
 phase7() {
-  local role
+  local role roles
   say
   say "=== Phase 7: close hnb659fds (manual audit) ==="
   say "The trust policies of the cdk-hnb659fds-* roles accept the account, so any principal"
@@ -858,11 +864,13 @@ phase7() {
   aws iam list-roles --query "Roles[?starts_with(RoleName, 'cdk-hnb659fds-')].RoleName" --output text | tr '\t' '\n' | sed 's/^/  /'
   say
   say "Roles with a policy that names a bootstrap role:"
-  while IFS= read -r role; do
+  # Read the list first: a loop fed by process substitution would make confirm read the list.
+  mapfile -t roles < <(roles_naming_bootstrap)
+  for role in "${roles[@]}"; do
     [[ -n "$role" ]] || continue
     say "  - $role"
     confirm "Audited $role (access removed, or accepted and noted)?" || die "audit not finished; rerun --phase 7"
-  done < <(roles_naming_bootstrap)
+  done
   say
   say "Also check by hand, the list above cannot see them:"
   say "  - AdministratorAccess / PowerUser holders (SSO permission sets, users, groups): wildcard sts:AssumeRole."
