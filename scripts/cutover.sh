@@ -5,12 +5,13 @@
 # detects its own result in the live account and skips itself when done, so the
 # script can stop and resume. See README.md, "Cutover script".
 #
-#   scripts/cutover.sh [--dry-run] [--phase 1|2|3|4|5|6|7] \
+#   scripts/cutover.sh [--dry-run] [--reset-e2e] [--phase 1|2|3|4|5|6|7] \
 #     --common-pr <n> --hikers-pr <n> --hikers-pools-pr <n> --seed-pr <n>
 #
 # platform-infra itself is already merged (one PR, #132): phase 3 reruns its failed CD
 # run on main instead of merging PRs. Phase 3 needs --common-pr, phase 4 --hikers-pr and
-# --hikers-pools-pr, phase 5 --seed-pr.
+# --hikers-pools-pr, phase 5 --seed-pr. --reset-e2e (phase 4) resets the e2e passwords and
+# stores them again even when credentials already exist (use it when they are stale).
 #
 # Environment overrides: CUTOVER_ENV (dev), CUTOVER_ACCOUNT (288497659558),
 # CUTOVER_REGION (ca-central-1), CUTOVER_OWNER (RonanPresle), CUTOVER_YES=1
@@ -59,6 +60,7 @@ COMMON_PR=""
 HIKERS_PR=""
 HIKERS_POOLS_PR=""
 SEED_PR=""
+RESET_E2E=0
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 say() { printf '%s\n' "$*"; }
@@ -101,6 +103,7 @@ parse_args() {
   while (($#)); do
     case "$1" in
       --dry-run) DRY_RUN=1 ;;
+      --reset-e2e) RESET_E2E=1 ;;
       --phase) ONLY_PHASE="${2:?--phase needs a value}"; shift ;;
       --common-pr) COMMON_PR="${2:?--common-pr needs a value}"; shift ;;
       --hikers-pr) HIKERS_PR="${2:?--hikers-pr needs a value}"; shift ;;
@@ -633,6 +636,22 @@ phase4_owner() {
   done
 }
 
+# Adds the e2e user to the Hikers groups (names read from the pool, so a renamed or
+# missing group is noticed). admin-add-user-to-group is idempotent: runs on every rerun.
+E2E_GROUPS=(hikers-editor hikers-viewer)
+e2e_ensure_groups() {
+  local id="$1" email="$2" pool_groups group
+  pool_groups="$(aws cognito-idp list-groups --user-pool-id "$id" --query 'Groups[].GroupName' --output text)"
+  for group in "${E2E_GROUPS[@]}"; do
+    if grep -qw -e "$group" <<<"$pool_groups"; then
+      run aws cognito-idp admin-add-user-to-group --user-pool-id "$id" \
+        --username "$email" --group-name "$group"
+    else
+      say "warning: pool $id has no group $group; $email not added to it."
+    fi
+  done
+}
+
 # Creates (or resets) the e2e user of a pool and stores its credentials.
 phase4_e2e_user() {
   local pool="$1" id target email password hikers_repo="$OWNER/hikers"
@@ -651,13 +670,15 @@ phase4_e2e_user() {
   else
     gh_env_exists "$hikers_repo" "$target" && gh_has_e2e_secrets "$hikers_repo" "$target" && stored=1
   fi
-  if ((exists && stored)); then
-    say "e2e user $email exists and its credentials are stored ($target). Skipping."
+  if ((exists && stored && !RESET_E2E)); then
+    say "e2e user $email exists and its credentials are stored ($target). Keeping them; they are not verified, so pass --reset-e2e if they are stale."
+    e2e_ensure_groups "$id" "$email"
     return 0
   fi
 
   if ((DRY_RUN)); then
     say "[dry-run] would create or reset e2e user $email in $pool and store its credentials in $target"
+    e2e_ensure_groups "$id" "$email"
     return 0
   fi
   password="$(generate_password)"
@@ -674,6 +695,7 @@ phase4_e2e_user() {
     printf '%s' "$email" | run gh secret set E2E_USER_EMAIL --repo "$hikers_repo" --env "$target"
     printf '%s' "$password" | run gh secret set E2E_USER_PASSWORD --repo "$hikers_repo" --env "$target"
   fi
+  e2e_ensure_groups "$id" "$email"
   say "e2e user $email ($pool) password, shown once: $password"
 }
 
@@ -684,7 +706,8 @@ phase4() {
   owner_email
   plan "Phase 4: pools and Hikers" \
     "Create $OWNER_EMAIL in the pools ${POOLS[*]} with a Cognito-emailed temporary password, in its legacy groups." \
-    "Create one e2e user per pool (plus addresses on the owner's address); the password is printed once." \
+    "Create one e2e user per pool (plus addresses on the owner's address), put it in hikers-editor and hikers-viewer (also on reruns); the password is printed once." \
+    "Existing e2e users with stored credentials are kept as is and not verified; add --reset-e2e to reset their passwords and store them again (stale credentials)." \
     "Store them in the $OWNER/hikers Environments dev and preview (created if missing) and in $ENV_FILE_REL." \
     "Redeploy $CD_STACK (it now resolves the real pool id) and deploy $SANDBOX_STACK with the admin app." \
     "Merge $OWNER/hikers#$HIKERS_PR (phase 3 tier deploy, still reads the legacy pool) and $OWNER/hikers#$HIKERS_POOLS_PR (new pool params) back to back: retarget the second to main if needed (it stops with rebase instructions if GitHub reports it as conflicting). Only the CD run of the last merge commit (#$HIKERS_POOLS_PR) is checked: the CD of #$HIKERS_PR cannot go green because the -cd role already reads the new pool. Dev sign-in is back once that run is green."
