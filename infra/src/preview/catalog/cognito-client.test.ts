@@ -35,6 +35,9 @@ describe('Cognito client catalog entry', () => {
         'cognito-idp:DeleteManagedLoginBranding',
         'cognito-idp:DescribeManagedLoginBranding',
         'cognito-idp:DescribeManagedLoginBrandingByClient',
+        'cognito-idp:ListUserPoolClients',
+        'cognito-idp:TagResource',
+        'cognito-idp:ListTagsForResource',
       ],
       Resource: [`arn:*:cognito-idp:*:*:userpool/${poolRef}`],
     })

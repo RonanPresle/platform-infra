@@ -11,6 +11,7 @@ const TABLE_ACTIONS = [
   'dynamodb:UpdateTimeToLive',
   'dynamodb:DescribeContributorInsights',
   'dynamodb:UpdateContributorInsights',
+  'dynamodb:DescribeKinesisStreamingDestination',
   'dynamodb:ListTagsOfResource',
   'dynamodb:TagResource',
   'dynamodb:UntagResource',
