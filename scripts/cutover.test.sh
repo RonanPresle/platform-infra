@@ -78,10 +78,15 @@ attempt_of_main() { if [[ -f "$STATE/main-attempt" ]]; then cat "$STATE/main-att
 case "$1 $2" in
   "pr view")
     n="$3"
-    if [[ "$*" == *baseRefName* ]]; then
+    if [[ "$*" == *mergeable* ]]; then
+      if [[ -f "$STATE/mergeable-$n" ]]; then cat "$STATE/mergeable-$n"; else echo MERGEABLE; fi
+    elif [[ "$*" == *baseRefName* ]]; then
       if [[ -f "$STATE/base-$n" ]]; then cat "$STATE/base-$n"; else echo main; fi
-    elif [[ -f "$STATE/merged-$n" ]]; then echo '{"state":"MERGED","mergeCommit":{"oid":"sha'"$n"'"}}'
-    else echo '{"state":"OPEN","mergeCommit":null}'; fi ;;
+    else
+      if [[ -f "$STATE/merged-$n" ]]; then json='{"state":"MERGED","mergeCommit":{"oid":"sha'"$n"'"}}'
+      else json='{"state":"OPEN","mergeCommit":null}'; fi
+      if [[ "$*" == *--jq* ]]; then all="$*"; jq -r "${all##*--jq }" <<<"$json"; else echo "$json"; fi
+    fi ;;
   "pr merge") touch "$STATE/merged-$3" ;;
   "pr edit") echo main >"$STATE/base-$3" ;;
   "run rerun")
@@ -102,7 +107,10 @@ case "$1 $2" in
     cat >"$STATE/secretval-$7-$3"
     echo "$3" >>"$STATE/secrets-$7" ;;
   "run list")
-    if [[ "$*" == *--commit* ]]; then echo '[{"databaseId":1,"status":"completed","conclusion":"'"${STUB_CONCLUSION:-success}"'"}]'
+    if [[ "$*" == *--commit* ]]; then
+      all="$*"; sha="${all##*--commit }"; sha="${sha%% *}"
+      concl="${STUB_CONCLUSION:-success}"; [[ -f "$STATE/cd-$sha" ]] && concl="$(cat "$STATE/cd-$sha")"
+      echo '[{"databaseId":1,"status":"completed","conclusion":"'"$concl"'"}]'
     else echo '[{"databaseId":77,"status":"completed","conclusion":"'"$(cat "$STATE/main-conclusion")"'"}]'; fi ;;
   *) echo "unexpected gh call: $*" >&2; exit 99 ;;
 esac
@@ -239,6 +247,32 @@ reset_state
 echo release >"$STATE/base-5"
 out="$("$SCRIPT" "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
 check "stacked pools PR retargeted before merge" '(($(order "pr edit 5 --repo RonanPresle/hikers --base main") < $(order "pr merge 5")))'
+
+# Phase 4 merges the two Hikers PRs back to back and checks the CD run of the last one only:
+# the first one (legacy pool) cannot go green once the -cd role reads the new pool.
+phase4_case() { reset_state; pools_deployed; }
+phase4_case
+echo failure >"$STATE/cd-sha3"
+out="$("$SCRIPT" --phase 4 "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
+check "both open: merged back to back, CD of the first PR never checked" '[[ "$(grep "^gh pr merge" "$STATE/calls" | awk "{print \$4}" | tr "\n" " ")" == "3 5 " ]] && ! grep -q -e "--commit sha3" "$STATE/calls" && grep -q -e "--commit sha5" "$STATE/calls"'
+check "both open: no CD wait between the two merges" '(($(order "pr merge 5") < $(order "--commit sha5"))) && ! sed -n "$(order "pr merge 3"),$(order "pr merge 5")p" "$STATE/calls" | grep -q "run list"'
+
+phase4_case
+touch "$STATE/merged-3"; echo release >"$STATE/base-5"; echo failure >"$STATE/cd-sha3"
+out="$("$SCRIPT" --phase 4 "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
+check "first merged with a red CD, second open: retargeted then merged, only its CD checked" '(($(order "pr edit 5 --repo RonanPresle/hikers --base main") < $(order "pr merge 5"))) && ! grep -q "pr merge 3" "$STATE/calls" && ! grep -q -e "--commit sha3" "$STATE/calls" && grep -q -e "--commit sha5" "$STATE/calls"'
+
+phase4_case
+touch "$STATE/merged-3"; echo release >"$STATE/base-5"; echo CONFLICTING >"$STATE/mergeable-5"
+if out="$("$SCRIPT" --phase 4 "${ARGS[@]}" 2>&1)"; then echo "$out"; fail=1; fi
+check "conflicting second PR: stops with the rebase commands, merges nothing" 'grep -q "git rebase --onto origin/main" <<<"$out" && grep -q "push --force-with-lease" <<<"$out" && ! grep -q "pr merge 5" "$STATE/calls"'
+
+phase4_case
+touch "$STATE/merged-3" "$STATE/merged-5"; echo failure >"$STATE/cd-sha3"
+out="$("$SCRIPT" --phase 4 "${ARGS[@]}" 2>&1)" || { echo "$out"; fail=1; }
+check "both merged, old red CD on the first: only the second CD is checked, nothing mutated" '! grep -q -e "--commit sha3" "$STATE/calls" && grep -q -e "--commit sha5" "$STATE/calls" && ! grep -E "pr merge|pr edit" "$STATE/calls" | grep -q .'
+echo failure >"$STATE/cd-sha5"
+check "both merged, red CD on the second: fails" '! "$SCRIPT" --phase 4 "${ARGS[@]}" >/dev/null 2>&1'
 
 # A failed phase 7 prompt is not a pass.
 reset_state
