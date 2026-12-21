@@ -58,7 +58,7 @@ GitHub OIDC role -> cdk-deploy role --PassRole--> preview-<repo>-cfn-exec (Cloud
                                           preview-<repo>-boundary (caps Lambda and custom-resource roles)
 ```
 
-- `preview-<repo>-cfn-exec`: trusted only by `cloudformation.amazonaws.com` with `aws:SourceAccount`. Permissions: the types' exec statements, their explicit read-only actions on `*`, `s3:GetObject` on `<repo>/*` in the asset bucket, and `ssm:GetParameters` on `/<env>/platform-infra/*` and `/<env>/shared/*` (the dual read stays until #73 renames). No Hook or Type permissions.
+- `preview-<repo>-cfn-exec`: trusted only by `cloudformation.amazonaws.com` with `aws:SourceAccount`. Permissions: the types' exec statements, their explicit read-only actions on `*`, `s3:GetObject` on `<repo>/*` in the asset bucket, and `ssm:GetParameters` on `/<env>/platform-infra/*`. No Hook or Type permissions.
 - `preview-<repo>-boundary` (managed policy): the types' runtime statements, then fixed Denies: `iam:*`, `sts:AssumeRole`, `organizations:*`, `cloudformation:*`, and tampering with the boundary policy itself.
 
 ## Type catalog
@@ -122,15 +122,14 @@ Previews run in the `dev` account, so these risks are accepted. They come from [
 3. **Preview Lambdas (#69).** They can do anything the boundary allows on any `pr-*-<repo>-*` resource.
 4. **Cognito pool-level access (#69).** Deferred to [#70](https://github.com/RonanPresle/platform-infra/issues/70), which scopes a preview to its own app client and branding.
 5. **`UpdateCleanup` deletes skip the Hook (#69).** This is harmless, because the exec role still limits deletes to `pr-*` resources.
-6. **Trusted `main` branches (#69).** Until [#73](https://github.com/RonanPresle/platform-infra/issues/73) lands, the guarantees assume Hikers `main` and platform-infra `main` stay trusted.
+6. **Trusted `main` branches (#69).** Hikers and platform-infra now deploy `dev` through their own tier 1a chains, not the `hnb659fds` roles, so a merged `main` can no longer reach tier 0 or change the roles that limit previews. The guarantees still assume `main` stays trusted: the GitHub Environment approval of tier 1a is not enforced yet ([#107](https://github.com/RonanPresle/platform-infra/issues/107)), so anyone holding the owner's GitHub token can deploy anything the tier 1a chain allows.
 7. **Preview isolation rests on the workflow (#71).** IAM can't tie the `*` in `refs/pull/*/merge` to a stack name. The workflow builds the stack name from the event, which holds only while no PR code runs in the job that holds credentials.
 8. **E2E job reads test credentials (#71).** It runs PR code, so a PR can read the preview test user's credentials. That user exists only in the preview pool.
 9. **Stack-name wildcard.** IAM `*` also matches dashes, so `pr-*-hikers` admits a stack such as `pr-7-x-hikers` on the deploy and teardown roles. The Hook refuses it (`^pr-[0-9]+-hikers$`), and config validation rejects repo names that could collide (`a` and `b-a-c`).
 10. **Guard limits on Cognito clients.** A `Ref` to a parameter passes when its `Default` is the preview pool's SSM name, without checking the parameter `Type`; callback and logout URLs accept any loopback port and path, because a developer's machine can run any local server, and a `GetAtt` is judged only on the target's type and attribute, not on the API's own settings. The exec role still limits client actions to the preview pool.
 11. **Name rules of Lambda functions and log groups.** The Hook checks only `pr-<n>-`; the repo part is enforced by the exec role's `pr-*-<repo>-*` resource patterns.
 
-### Guarantees that wait on #73
+### Guarantees that still wait
 
-- Hikers and platform-infra `main` stay trusted (risk 6).
+- `main` of Hikers and platform-infra stays trusted until the GitHub Environment approval is enforced (risk 6).
 - The Guard rules zip briefly sits in the admin bootstrap bucket, when the `BucketDeployment` stages it before writing it to the rules bucket.
-- The dual SSM read: exec and deploy roles read both `/<env>/platform-infra/*` and `/<env>/shared/*` until #73 renames the parameters.

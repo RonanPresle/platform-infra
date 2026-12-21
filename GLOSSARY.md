@@ -17,7 +17,7 @@ An **Environment** deployed from `main` after approval, such as `dev` or `prod`.
 
 **Sandbox**:
 One developer's **Environment** of a repo, deployed from their own machine.
-_Avoid_: Personal environment, rpesandbox
+_Avoid_: Personal environment, rpesandbox (the former name of a sandbox, now `sb-<user>-<repo>`)
 
 **Preview environment**:
 An **Environment** that lives as long as its pull request.
@@ -43,9 +43,11 @@ _Avoid_: Role set
 
 **Admin stack**:
 A stack that only the human admin deploys, by hand, never CD. Every stack that
-grants or defines access to the account is an **Admin stack**, for example
-`<env>-platform-infra-cd` (the CD asset bucket and every repo's tier 1a chain) and
-`<env>-platform-infra-sandbox` (the sandbox asset bucket and every repo's tier 1b chain).
+grants or defines access to the account is an **Admin stack**: the four of
+`infra/bin/admin.ts`, `<env>-platform-infra-github-oidc-provider`,
+`<env>-platform-infra-cd` (the CD asset bucket, every repo's tier 1a chain and tier 3 diff role),
+`<env>-platform-infra-sandbox` (the sandbox asset bucket and every repo's tier 1b chain) and
+`<env>-platform-infra-preview` (the preview buckets, the Guard Hook and every repo's tier 2 chain).
 _Avoid_: Tier 0 stack, bootstrap stack
 
 **Resource type allowlist**:
