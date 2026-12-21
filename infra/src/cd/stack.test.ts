@@ -103,11 +103,11 @@ describe.each(['hikers', 'platform-infra'])('CD chain of %s', (repo) => {
   })
 })
 
-describe('cfn-exec transition and unions', () => {
-  it('reads SSM under both prefixes', () => {
+describe('cfn-exec unions', () => {
+  it('reads SSM under the platform-infra prefix only', () => {
     const ssm = inline('dev-hikers-cfn-exec').find((s) => s.Action === 'ssm:GetParameters')
     expect(JSON.stringify(ssm.Resource)).toContain('parameter/dev/platform-infra/*')
-    expect(JSON.stringify(ssm.Resource)).toContain('parameter/dev/shared/*')
+    expect(JSON.stringify(ssm.Resource)).not.toContain('/shared/')
   })
 
   it('scopes the Hikers exec role to the dev pool published by dev-platform-infra-auth', () => {
@@ -116,7 +116,7 @@ describe('cfn-exec transition and unions', () => {
     const exec: any = Object.values(t.findResources('AWS::IAM::Role')).find((r: any) => r.Properties.RoleName === 'dev-hikers-cfn-exec')
     const text = JSON.stringify(exec.Properties.Policies[0].PolicyDocument.Statement)
     expect(text).toContain('{{resolve:ssm:/dev/platform-infra/auth/user-pool-id}}')
-    expect(text).not.toContain('/dev/shared/auth')
+    expect(text).not.toContain('/shared/')
   })
 
   it('gives platform-infra its own parameter and pool actions only', () => {

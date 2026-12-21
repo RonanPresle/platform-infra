@@ -110,11 +110,11 @@ describe('sandbox chain', () => {
     expect(text).not.toContain('role/sandbox')
   })
 
-  it('does not read the transitional /shared/ parameters', () => {
+  it('reads no /shared/ parameters', () => {
     const ssm = inline(template, `${p}-cfn-exec`).find((s) => s.Action === 'ssm:GetParameters')
     const text = JSON.stringify(ssm.Resource)
     expect(text).toContain('parameter/dev/platform-infra/*')
-    expect(text).not.toContain('shared')
+    expect(text).not.toContain('/shared/')
   })
 
   it('denies boundary removal on each user role path', () => {

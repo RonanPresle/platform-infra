@@ -57,7 +57,7 @@ describe('preview exec role', () => {
     const statements = execStatements(synth([])).filter((s) => s.Effect === 'Allow')
     expect(statements.map((s) => s.Action)).toEqual(['s3:GetObject', 'ssm:GetParameters'])
     expect(JSON.stringify(statements)).toContain('/dev/platform-infra/*')
-    expect(JSON.stringify(statements)).toContain('/dev/shared/*')
+    expect(JSON.stringify(statements)).not.toContain('/shared/')
   })
 
   it('generates scoped statements, deduped unscoped reads and no Hook or Type actions', () => {
