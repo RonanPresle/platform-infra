@@ -67,8 +67,8 @@ export function execRoleStatements(input: ExecPolicyInput): PolicyStatementJson[
     ...scopes.flatMap((scope) => selected.flatMap((e) => e.execRoleStatements(scope))),
     ...(reads.length > 0 ? [{ Effect: 'Allow' as const, Action: reads, Resource: ['*'] }] : []),
     { Effect: 'Allow', Action: ['s3:GetObject'], Resource: [`${bucketArn}/${profile.repo}/*`] },
-    // Deploy-time SSM resolution. The transitional `/shared/` read stays until #73 renames, for cd and preview only.
-    { Effect: 'Allow', Action: ['ssm:GetParameters'], Resource: profile.tier === 'sandbox' ? [ssm('platform-infra')] : [ssm('platform-infra'), ssm('shared')] },
+    // Deploy-time SSM resolution, platform-infra parameters only.
+    { Effect: 'Allow', Action: ['ssm:GetParameters'], Resource: [ssm('platform-infra')] },
     ...hookDenyStatements(partition),
   ]
 }

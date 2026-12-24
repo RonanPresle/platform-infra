@@ -13,11 +13,12 @@ flowchart TB
   subgraph T0["Tier 0: human admin (SSO AdministratorAccess, manual only)"]
     admin([Admin SSO session])
     boot["CDKToolkit hnb659fds<br/>deploy + exec roles"]
-    roles["ENV-shared-github-oidc-provider<br/>ENV-shared-github-deploy-roles<br/>(every tier 1-3 role, boundaries,<br/>preview asset bucket)"]
-    hook["Preview Guard Hook"]
-    admin -->|cdk deploy -c bootstrap=true| boot
-    boot --> roles
-    boot --> hook
+    oidc["ENV-platform-infra-github-oidc-provider"]
+    cdStack["ENV-platform-infra-cd<br/>(tier 1a chains, tier 3 diff roles,<br/>CD asset bucket)"]
+    sbStack["ENV-platform-infra-sandbox<br/>(tier 1b chains, sandbox asset bucket)"]
+    prStack["ENV-platform-infra-preview<br/>(tier 2 chains, preview buckets,<br/>Preview Guard Hook)"]
+    admin -->|cdk deploy -a node bin/admin.ts| boot
+    boot --> oidc & cdStack & sbStack & prStack
   end
   subgraph T1a["Tier 1a: CD (main + GitHub Environment approval)"]
     cd["ENV-REPO-github-deploy"] --> cdDeploy["ENV-REPO-cdk-deploy"] --> cdExec["ENV-REPO-cfn-exec"]
@@ -31,8 +32,10 @@ flowchart TB
   subgraph T3["Tier 3: diff (read-only)"]
     diff["ENV-REPO-github-diff<br/>(reads its own stacks, assumes nothing)"]
   end
-  roles -.defines.-> T1a & T1b & T2 & T3
-  hook -.guards.-> prExec
+  cdStack -.defines.-> T1a & T3
+  sbStack -.defines.-> T1b
+  prStack -.defines.-> T2
+  prStack -.guards.-> prExec
 ```
 
 | Tier | Who starts it | Can deploy | Can never |
@@ -62,17 +65,26 @@ stacks, but never the stacks that define its own permissions.
 
 ## Consequences
 
-- Moving to this model is a separate effort: Hikers needs its own tier 1a and
-  tier 1b chains, `<env>-shared-github-deploy-roles` leaves CD, and the diff
-  roles stop assuming the default lookup role: they read only their own
-  stacks' templates
+- The diff roles do not assume the default lookup role: they read only their
+  own stacks' templates
   ([#108](https://github.com/RonanPresle/platform-infra/issues/108)).
 - Every role change needs an admin session. Role changes should be rare.
-- The preview guarantees hold only after Hikers `dev` stops using the
-  default bootstrap roles.
+- The guarantees hold because no repo deploys through the default bootstrap
+  roles any more: Hikers and platform-infra use their own tier 1a chains.
 - The GitHub Environment approval of tier 1a is not enforced yet: the repos
   are private on the free plan, so `main` has no protection and `dev` no
   required reviewer. Until it is, anyone holding the owner's GitHub token,
   agents included, can deploy anything a tier 1a, 2 or 3 chain allows, but
   never reach tier 0
   ([#107](https://github.com/RonanPresle/platform-infra/issues/107)).
+
+## History
+
+The account was migrated to this model in
+[#118](https://github.com/RonanPresle/platform-infra/issues/118) with a
+one-off cutover script, since removed (see git history around PR #132 to #141).
+Before it, one stack of roles and one shared auth stack, both named with a
+`shared` prefix, held every role and the single Cognito pool. They were
+replaced by the admin stacks above and the three per-tier pools, and deleted.
+The `dev-hikers` stack was recreated through the tier 1a chain, and the former
+roles no longer exist.

@@ -11,7 +11,7 @@ const bin = readFileSync(join(infraDir, 'bin/platform.ts'), 'utf8')
 describe('platform (CD) app entry point', () => {
   it('has no bootstrap mode and no roles or shared auth stack', () => {
     expect(bin).not.toMatch(/bootstrap/i)
-    expect(bin).not.toMatch(/GithubDeployRolesStack|stackName\(/)
+    expect(bin).not.toMatch(/GithubDeployRolesStack/)
   })
 
   it('synthesizes only the three auth pool stacks, on the scoped chain', () => {

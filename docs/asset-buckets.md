@@ -1,6 +1,6 @@
 # Asset buckets and the roles that use them
 
-Target layout after the tier migration
+Layout of the account since the tier migration
 ([#102](https://github.com/RonanPresle/platform-infra/issues/102)), decided in
 [#105](https://github.com/RonanPresle/platform-infra/issues/105), [#106](https://github.com/RonanPresle/platform-infra/issues/106) and
 [#109](https://github.com/RonanPresle/platform-infra/issues/109). The tiers
@@ -83,8 +83,8 @@ flowchart LR
 | `cdk-hnb659fds-assets-<account>-<region>` | Admin (`CDKToolkit`) | Only the `hnb659fds` file-publishing role, used only by the admin | The `hnb659fds` deploy and exec roles | Tier 0 deploys run as `AdministratorAccess`. A file planted here would run with admin power. |
 | `<env>-platform-infra-cd-assets-<account>-<rc>` | Admin (`<env>-platform-infra-cd`, built from each repo's `cd` block in `infra/config/repos/`) | `<env>-<repo>-file-publish`, under `<repo>/*` only | `<env>-<repo>-cdk-deploy`, `-cfn-exec` and `-file-publish`, under `<repo>/*` only | A repo's CD can't plant assets for another repo's CD or for tier 0. A preview can't read CD assets. |
 | `<env>-platform-infra-sandbox-assets-<account>-<rc>` | Admin (`<env>-platform-infra-sandbox`) | `sandbox-<repo>-file-publish`, under `<repo>/*` only | `sandbox-<repo>-cdk-deploy`, `-cfn-exec` and `-file-publish`, under `<repo>/*` only | Sandbox code is unreviewed local code. It must never write where CD or tier 0 reads. Objects expire after 30 days. |
-| `<env>-platform-infra-preview-assets-<account>-<rc>` (exists) | Admin (`<env>-platform-infra-preview`) | `preview-<repo>-file-publish`, under `<repo>/*` only | `preview-<repo>-cdk-deploy`, `-cfn-exec` and `-file-publish`, under `<repo>/*` only | PR code is semi-trusted. It must never write where CD or tier 0 reads. |
-| `<env>-platform-infra-preview-rules-<account>-<rc>` (exists) | Admin (`<env>-platform-infra-preview`) | Only the `BucketDeployment` handler role of the admin stack | The Guard Hook execution role | The rules that guard previews can only change through an admin deploy. |
+| `<env>-platform-infra-preview-assets-<account>-<rc>` | Admin (`<env>-platform-infra-preview`) | `preview-<repo>-file-publish`, under `<repo>/*` only | `preview-<repo>-cdk-deploy`, `-cfn-exec` and `-file-publish`, under `<repo>/*` only | PR code is semi-trusted. It must never write where CD or tier 0 reads. |
+| `<env>-platform-infra-preview-rules-<account>-<rc>` | Admin (`<env>-platform-infra-preview`) | Only the `BucketDeployment` handler role of the admin stack | The Guard Hook execution role | The rules that guard previews can only change through an admin deploy. |
 
 `<rc>` is the region short code (`cac1` for `ca-central-1`).
 
