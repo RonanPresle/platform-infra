@@ -29,6 +29,23 @@ of the same name, and every **Sandbox** and **Preview environment** in its
 account.
 _Avoid_: Shared environment
 
+### Where accounts sit
+
+**Management account**:
+The **Account** that owns the AWS Organization, its SSO and its billing.
+Service control policies never apply to it.
+_Avoid_: Root account, payer account
+
+**Account**:
+An AWS account of the organization, named `rpsi-<tier>[-<user>]`: `rpsi-dev`,
+`rpsi-preview`, or one `rpsi-sandbox-<user>` per developer.
+_Avoid_: Member, AWS env
+
+**Organizational unit**:
+A group of **Accounts** that share guardrails: `Preview`, `Sandbox`,
+`NonProduction`, and later `Production`. Each sits directly under the root.
+_Avoid_: OU (in prose), folder
+
 ### Who may deploy
 
 **Tier**:
