@@ -49,8 +49,9 @@ _Avoid_: OU (in prose), folder
 ### Who may deploy
 
 **Tier**:
-A privilege level of the principals that can change the account. No principal
-can create or change a role of its own **Tier** or of a higher one.
+A privilege level of the principals that can change an **Account**. **Accounts**
+keep **Tiers** apart from each other. Inside an **Account**, no principal can
+create or change a role of its own **Tier** or of a higher one.
 _Avoid_: Privilege level, trust level
 
 **Role chain**:
